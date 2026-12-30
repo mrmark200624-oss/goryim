@@ -14,10 +14,14 @@
   <canvas id="cv" width="1920" height="1080" role="img" aria-label="Общий экран игры"></canvas>
   <div id="lobby">
     <p id="hint" role="status"></p>
+    <button id="size" type="button"></button>
     <div id="games"></div>
+    <button id="own" type="button"></button><input id="files" type="file" accept="audio/*" multiple hidden>
     <button id="track" type="button"></button><input id="file" type="file" accept="audio/*" hidden>
     <button id="start" type="button" hidden>Начать</button>
   </div>
+  <p id="credit">Музыка: Kevin MacLeod (incompetech.com), CC BY 4.0</p>
+  <button id="loud" type="button">Кликни сюда: включится звук</button>
   <div id="net" role="status">Открываю комнату…</div>
   <div id="bar">
     <button id="b-full" type="button">Во весь экран</button>

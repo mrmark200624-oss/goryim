@@ -1,17 +1,15 @@
 // Мем-вставки. Свои шаблоны, лица — самих игроков.
 import { W, H, ease, pop } from './kit.js';
 import { INK } from '../draw.js';
-import { sfx, play, beatLen } from '../sound.js';
-const SOUND = { rip: 'bruh', hero: 'horn', wow: 'horn', wanted: 'boom', zoom: 'boom', fiasco: 'sad', news: 'honk' };
+import { fx, play, beatLen } from '../sound.js';
+const SOUND = { rip: 'bruh', hero: 'airhorn', wow: 'wow', zoom: 'dundun', fiasco: 'trombone', art: 'laugh', gold: 'angel' };
 
 const SAY = {
   rip: ['Помянем', 'Минус один', 'Плавает как утюг', 'Ушёл в закат', 'Вода бодрит'],
   hero: ['Гордость подъезда', 'Мамина радость', 'Сотрудник месяца', 'Вот это кадр'],
   fiasco: ['Это фиаско', 'Приехали', 'Занавес', 'Ну вот и всё', 'А счастье было так близко'],
   zoom: ['Палево', 'Это не я', 'Щас бы исчезнуть', 'Меня тут нет'],
-  news: ['салат сгорел', 'гусь объявил голодовку', 'на кухне никто никого не слышит', 'соседи вызвали пожарных', 'кот даёт показания'],
-  wow: ['Вот это голос!', 'Машина!', 'Соседи в курсе', 'Уважаемо'],
-  wanted: ['врёт и не краснеет', 'рисует как курица лапой', 'опасен с карандашом'],
+  wow: ['Кормилец!', 'Машина!', 'Хозяюшка', 'Уважаемо'],
 };
 const bag = {};
 const say = (t) => { if (!bag[t]?.length) bag[t] = [...SAY[t]].sort(() => Math.random() - 0.5); return bag[t].pop(); };
@@ -34,11 +32,6 @@ export function createMemes(k) {
       k.text(m.p.name, 0, -206, 40, INK, { align: 'center', middle: 1, bold: 1, w: 350 }); k.text(m.text, 0, 190, 46, INK, { align: 'center', middle: 1, dela: 1, w: 360, lines: 2 });
     },
     wow(m) { card(400, 150, '#3DDC97'); k.at(-130, 62, 1, -0.1, () => k.santa(m.p, 0, 0, 170, { noShadow: 1, arms: 1 })); k.text(m.text, 60, 0, 40, INK, { align: 'center', middle: 1, dela: 1, w: 240, lines: 2 }); },
-    wanted(m) {
-      card(440, 600, '#F1D9A6'); b.p('M-190 -270 H190 M-190 270 H190', null, 5, '#8A6233'); k.text('Разыскивается', 0, -225, 50, '#5C3520', { align: 'center', middle: 1, dela: 1, w: 380 });
-      b.r(-165, -180, 330, 320, 4, '#E3C184', 6, '#5C3520'); ctx.save(); ctx.beginPath(); ctx.rect(-161, -176, 322, 312); ctx.clip(); ctx.filter = 'sepia(.7)'; k.santa(m.p, 0, 210, 370, { noShadow: 1 }); ctx.restore();
-      k.text(m.p.name, 0, 178, 44, '#5C3520', { align: 'center', middle: 1, bold: 1, w: 380 }); k.text(m.text, 0, 232, 34, '#5C3520', { align: 'center', middle: 1, w: 390, lines: 2 });
-    },
   };
 
   // Эдит: склейка на каждый удар, то глаза, то рост, то чёрно-белое. Не больше трёх вспышек в секунду.
@@ -78,12 +71,8 @@ export function createMemes(k) {
     draw() {
       list = list.filter((m) => k.t < m.t0 + m.dur);
       for (const m of list) {
-        const e = k.t - m.t0; if (e < 0) continue; if (!m.rung) { m.rung = 1; if (m.type === 'edit') { if (m.sound !== 0) play.drop(m.dur); } else sfx(SOUND[m.type]); } const u = e / m.dur, out = ease((m.dur - e) / 0.25);
+        const e = k.t - m.t0; if (e < 0) continue; if (!m.rung) { m.rung = 1; if (m.type === 'edit') { if (m.sound !== 0) play.drop(m.dur); } else fx(SOUND[m.type], { max: 3.5 }); } const u = e / m.dur, out = ease((m.dur - e) / 0.25);
         if (full[m.type]) { ctx.globalAlpha = Math.min(1, out + 0.01); full[m.type](m, u); ctx.globalAlpha = 1; continue; }
-        if (m.type === 'news') {
-          const x = (1 - pop(e / 0.4) * out) * -W; k.rect(x, 930, W, 110, 0, '#D61F45'); k.rect(x, 922, W, 10, 0, '#fff'); b.r(x + 40, 946, 250, 78, 10, '#fff', 0); k.text('Срочно', x + 165, 985, 46, '#D61F45', { align: 'center', middle: 1, dela: 1 });
-          k.text(`${m.p.name}: ${m.text}`, x + 330, 985, 54, '#fff', { middle: 1, bold: 1, w: 1500 }); continue;
-        }
         const x = m.side < 0 ? 240 : W - 240; k.at(x + m.side * 600 * (1 - pop(e / 0.35) * out), m.y, m.s, m.side * 0.07 + Math.sin(k.t * 2) * 0.02, () => T[m.type](m));
       }
     },
@@ -93,13 +82,13 @@ export function createMemes(k) {
 // Звания вечера по накопленной статистике.
 const TITLES = [
   ['falls', 'Поплавок', 'Ныряний'], ['booms', 'Мандарин в лицо', 'Взрывов'], ['caught', 'Палево года', 'Спалился раз'],
-  ['lies', 'Врун высшей пробы', 'Обманов'], ['shout', 'Лужёная глотка', 'Команд'], ['kills', 'Гроза льдины', 'Утоплено'], ['mogs', 'Главный могер', 'Замогано'],
+  ['art', 'Непонятый гений', 'Шедевров'], ['eye', 'Глаз-алмаз', 'Угадано'], ['pipe', 'Труба зовёт', 'Труб в лоб'], ['gold', 'Золотая ложка', 'Икры'], ['kills', 'Гроза льдины', 'Утоплено'], ['mogs', 'Главный могер', 'Замогано'],
   ['cringe', 'Минус аура', 'Кринжа'], ['adam', 'Тру Адам', 'Вознёсся раз'],
 ];
 export function titles(players) {
   const out = {}, used = new Set();
   const all = [];
-  for (const p of players) for (const [key, name, unit] of TITLES) { const n = p.st?.[key] ?? 0; if (n) { const max = Math.max(...players.map((q) => q.st?.[key] ?? 0)); all.push({ id: p.id, key, name, unit, n, w: n / max + (key === 'shout' || key === 'cringe' ? -0.3 : key === 'adam' ? 1 : 0) + n * 0.01 }); } }
+  for (const p of players) for (const [key, name, unit] of TITLES) { const n = p.st?.[key] ?? 0; if (n) { const max = Math.max(...players.map((q) => q.st?.[key] ?? 0)); all.push({ id: p.id, key, name, unit, n, w: n / max + (key === 'eye' || key === 'cringe' ? -0.3 : key === 'adam' ? 1 : 0) + n * 0.01 }); } }
   for (const x of all.sort((a, z) => z.w - a.w)) if (!out[x.id] && !used.has(x.key)) { out[x.id] = x; used.add(x.key); }
   for (const p of players) out[p.id] ??= { name: 'Тихий омут', unit: 'Подозрений', n: 1 };
   return out;

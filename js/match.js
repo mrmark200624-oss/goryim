@@ -1,6 +1,6 @@
 import { shuffle } from './util.js';
 
-export const GAMES = ['battle', 'impostor', 'kitchen', 'bomb', 'grandpa', 'aura'];
+export const GAMES = ['battle', 'draw', 'kitchen', 'bomb', 'grandpa', 'aura'];
 const PLACE = [3, 2, 1];
 
 // Очки по местам. При равенстве все получают очки более высокого места.
@@ -13,10 +13,12 @@ export function placePoints(values) {
   return out;
 }
 
-export function createMatch(ids, enabled, rng) {
+// seen — сколько раз игра уже была за вечер: сначала идут те, что были реже.
+export function createMatch(ids, enabled, rng, size = Infinity, seen = {}) {
+  const all = shuffle(enabled.filter((g) => GAMES.includes(g)), rng).sort((a, b) => (seen[a] ?? 0) - (seen[b] ?? 0));
   return {
     ids: [...ids],
-    order: shuffle(enabled.filter((g) => GAMES.includes(g)), rng),
+    order: shuffle(all.slice(0, size), rng),
     idx: 0,
     scores: Object.fromEntries(ids.map((id) => [id, 0])),
     last: {},

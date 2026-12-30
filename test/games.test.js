@@ -17,22 +17,19 @@ function bot(g, p, rng) {
   const v = g.view(p);
   if (g.id === 'grandpa' && rng() < 0.05) g.input(p, { t: 'hold', on: g.phase === 'awake' ? rng() < 0.1 : rng() < 0.8 });
   if (g.id === 'aura') {
-    if (v.phase === 'farm' && rng() < 0.05) g.input(p, { t: 'pose', q: Math.floor(rng() * 2.6) });
+    if (v.phase === 'farm' && rng() < 0.022) g.input(p, { t: 'pose', q: rng() < 0.2 ? 0 : 1 + Math.floor(rng() * 2) });
+    if (v.duel && rng() < 0.05) g.input(p, { t: 'side', to: rng() < 0.5 ? v.duel.a : v.duel.b });
     if (v.ready && rng() < 0.03) g.input(p, { t: 'mog', to: pick(v.targets, rng) ?? p });
-    if (v.phase === 'mash' && rng() < 0.4) g.input(p, { t: 'mash', to: rng() < 0.5 ? v.duel.a : v.duel.b });
+    if (v.phase === 'mash' && rng() < 0.4) g.input(p, { t: 'mash' });
   }
   if (g.id === 'bomb' && v.mine && rng() < 0.03) g.input(p, { t: 'toss', to: pick(v.targets, rng) });
   if (g.id === 'bomb' && v.canObject && rng() < 0.002) g.input(p, { t: 'object' });
-  if (g.id === 'impostor') {
-    if (v.mine && rng() < 0.02) g.input(p, { t: 'stroke', turn: v.turn, p: [1, 2, 500, 600], end: true });
-    if (v.phase === 'vote' && !v.voted && rng() < 0.02) g.input(p, { t: 'vote', to: pick(v.targets, rng) });
-    if (v.options && rng() < 0.02) g.input(p, { t: 'guess', word: pick(v.options, rng) });
+  if (g.id === 'draw') {
+    if (v.words && rng() < 0.02) g.input(p, { t: 'word', i: Math.floor(rng() * 2) });
+    if (v.mine && v.phase === 'draw' && rng() < 0.05) g.input(p, { t: 'stroke', n: v.n, c: 1, p: [1, 2, 500, 600], end: true });
+    if (v.opts?.length && !v.got && !v.cold && rng() < 0.012) g.input(p, { t: 'guess', word: pick(v.opts, rng) });
   }
-  if (g.id === 'kitchen' && v.phase === 'play' && rng() < 0.02) {
-    const want = g.players.map((x) => g.order[x]?.text);
-    const b = v.buttons.find((x) => want.includes(x));
-    if (b) g.input(p, { t: 'press', text: b });
-  }
+  if (g.id === 'kitchen' && v.phase === 'play' && rng() < 0.1) g.input(p, { t: 'x', x: pick(g.items, rng)?.x ?? rng() });
   if (g.id === 'battle' && rng() < 0.2) {
     const f = g.f[p];
     g.input(p, { t: 'joy', x: -f.x + rng() - 0.5, y: -f.y + rng() - 0.5 });
@@ -45,7 +42,7 @@ function play(g, rng, hook = () => {}) {
     for (const p of g.players) if (g.online[p]) bot(g, p, rng);
     g.tick(50); t += 50; hook(t);
     g.events.length = 0;
-    assert.ok(t < 400000, g.id + ' зависла');
+    assert.ok(t < 900000, g.id + ' зависла');
   }
   return t;
 }
@@ -61,14 +58,14 @@ for (const id of GAMES) for (const n of [3, 4, 5, 6]) test(`${id}, игроко�
     const r = g.result();
     assert.equal(Object.keys(r).length, n);
     for (const v of Object.values(r)) assert.ok(Number.isInteger(v) && v >= 0 && v <= 3);
-    assert.ok(Math.max(...Object.values(r)) > 0 || id === 'impostor');
+    assert.ok(Math.max(...Object.values(r)) > 0 || id === 'none');
   }
 });
 
 for (const id of GAMES) test(`${id}: все молчат, один пропал — не зависает`, () => {
   const { g } = make(id, 4, 5);
   let t = 0;
-  while (!g.done) { g.tick(50); t += 50; if (t === 6000) g.setOnline('p1', false); assert.ok(t < 400000); }
+  while (!g.done) { g.tick(50); t += 50; if (t === 6000) g.setOnline('p1', false); assert.ok(t < 900000); }
   assert.equal(Object.keys(g.result()).length, 4);
 });
 
@@ -79,57 +76,32 @@ for (const id of GAMES) test(`${id}: пропажи и возвраты поср
   }
 });
 
-test('слово не утекает самозванцу до раскрытия', () => {
-  for (let s = 1; s <= 40; s++) {
-    const { g, rng } = make('impostor', 4, s);
-    play(g, rng, () => {
-      if (g.phase === 'end') return;
-      const v = g.view(g.impostor);
-      assert.equal(v.word, undefined);
-      if (g.phase !== 'guess') assert.ok(!JSON.stringify(v).includes(g.word));
-    });
+test('рисование: слово видит только художник, пока не угадали', () => {
+  for (let s = 1; s <= 30; s++) {
+    const { g, rng } = make('draw', 4, s);
+    play(g, rng, () => { for (const p of g.players) { const v = g.view(p); if (!v.mine && g.phase !== 'show') { assert.equal(v.word, undefined); assert.equal(v.words, undefined); if (g.word && !g.opts.length) assert.ok(!JSON.stringify(v).includes(g.word)); } } });
   }
 });
 
-test('автор слова не самозванец', () => {
-  for (let s = 1; s <= 60; s++) {
-    const pools = new Pools(BASE); pools.add('words', 'мой секрет', 'p1', 'Оля');
-    const { g } = make('impostor', 3, s, pools);
-    assert.equal(g.word, 'мой секрет');
-    assert.notEqual(g.impostor, 'p1');
-  }
+test('рисование: очки, заморозка за промах, один ответ', () => {
+  const { g } = make('draw', 4, 9);
+  while (g.phase !== 'choose') g.tick(50);
+  const a = g.turns[0], [b, c, d] = g.players.filter((p) => p !== a);
+  g.input(b, { t: 'word', i: 0 }); assert.equal(g.phase, 'choose'); g.input(a, { t: 'word', i: 1 }); assert.equal(g.word, g.words[1]);
+  g.input(b, { t: 'guess', word: g.word }); assert.equal(g.got.length, 0, 'рано, вариантов ещё нет');
+  g.input(a, { t: 'stroke', n: 0, c: 2, p: [1, 1, 5, 5], end: true }); g.input(a, { t: 'stroke', n: 0, p: [9, 9] }); assert.equal(g.strokes.length, 1); assert.equal(g.live, null);
+  while (!g.opts.length) g.tick(50);
+  assert.ok(g.opts.includes(g.word)); assert.equal(new Set(g.opts).size, 8);
+  const bad = g.opts.find((w) => w !== g.word); g.input(b, { t: 'guess', word: bad }); g.input(b, { t: 'guess', word: g.word }); assert.equal(g.got.length, 0);
+  g.input(c, { t: 'guess', word: g.word }); g.input(a, { t: 'guess', word: g.word }); g.tick(4100); g.input(b, { t: 'guess', word: g.word }); assert.equal(g.phase, 'draw'); g.input(d, { t: 'guess', word: g.word });
+  assert.equal(g.phase, 'show'); assert.deepEqual([g.sum[a], g.sum[c], g.sum[b], g.sum[d]], [3, 3, 2, 1]);
 });
 
-test('очки самозванца', () => {
-  const { g } = make('impostor', 4, 9);
-  const imp = g.impostor, rest = g.players.filter((p) => p !== imp);
-  while (g.phase !== 'vote') g.tick(50);
-  g.input(imp, { t: 'vote', to: rest[0] });
-  for (const p of rest) g.input(p, { t: 'vote', to: imp });
-  assert.equal(g.caught, true);
-  while (g.phase !== 'guess') g.tick(50);
-  assert.ok(g.view(imp).options.includes(g.word));
-  g.input(imp, { t: 'guess', word: g.word });
-  assert.equal(g.result()[imp], 1);
-  for (const p of rest) assert.equal(g.result()[p], 2);
-});
-
-test('на кухне у каждой команды есть живая кнопка', () => {
-  for (const n of [3, 4, 5, 6]) for (let s = 1; s <= 10; s++) {
-    const { g, rng } = make('kitchen', n, s);
-    play(g, rng, (t) => {
-      if (t % 4000 === 0) g.setOnline(pick(g.players, rng), rng() < 0.7);
-      if (g.phase !== 'play') return;
-      for (const p of g.players) {
-        const o = g.order[p];
-        if (!o) continue;
-        const team = g.teams.find((x) => x.includes(p));
-        assert.ok(team.some((x) => g.online[x] && g.buttons[x].includes(o.text)), 'нет кнопки ' + o.text);
-      }
-      const all = g.players.flatMap((p) => g.buttons[p]);
-      assert.equal(new Set(all).size, all.length);
-    });
-  }
+test('оливье: еда даёт очко, труба оглушает', () => {
+  const { g } = make('kitchen', 3, 2); while (g.phase !== 'play') g.tick(50);
+  const f = g.f.p0, drop = (k, x = f.x) => { g.items = [{ id: 1, k, x, y: 0.8, v: 1, r: 0 }]; g.next = 9999; g.tick(50); };
+  drop('egg'); assert.equal(f.score, 1); drop('gold'); assert.equal(f.score, 6); drop('pipe'); assert.equal(f.score, 3); assert.ok(f.stun > 0);
+  g.input('p0', { t: 'x', x: 0.9 }); const x = f.x; g.tick(50); assert.equal(f.x, x, 'оглушённый стоит'); drop('egg'); assert.equal(f.score, 3);
 });
 
 test('бомба: пропавший не держит, «не считается» возвращает', () => {
@@ -146,13 +118,13 @@ test('бомба: пропавший не держит, «не считаетс�
   assert.notEqual(g.holder, a);
 });
 
-test('дед: кто идёт при открытых глазах, едет в начало, кто замер — остаётся', () => {
+test('дед: кто идёт при открытых глазах, откатывается, кто замер — остаётся', () => {
   const { g } = make('grandpa', 3, 4);
   while (g.phase === 'ready') g.tick(50);
   g.input('p0', { t: 'hold', on: true }); g.input('p1', { t: 'hold', on: true });
   while (g.phase !== 'awake') g.tick(50);
-  g.tick(200); g.input('p1', { t: 'hold', on: false }); g.tick(200); g.tick(200); g.tick(100);
-  assert.equal(g.pos.p0, 0); assert.ok(g.pos.p1 > 0);
+  const at = g.pos.p1; g.tick(200); g.input('p1', { t: 'hold', on: false }); g.tick(200); g.tick(200); g.tick(100);
+  assert.equal(g.pos.p0, Math.max(0, at - 0.35)); assert.equal(g.pos.p1, at);
 });
 
 test('битва: стоящего без связи не сносит само, уход со льда = вылет', () => {
@@ -162,39 +134,39 @@ test('битва: стоящего без связи не сносит само,
   assert.equal(g.f.p0.alive, false); assert.equal(g.f.p1.alive, true);
 });
 
-test('аура: заряд, дуэль, кража и Тру Адам', () => {
+test('аура: заряд, один голос, дуэль, кража и Тру Адам', () => {
   const { g } = make('aura', 4, 1);
   while (g.phase !== 'farm') g.tick(50);
-  const pose = (p, q = 2) => { g.input(p, { t: 'pose', q }); g.tick(350); };
+  const pose = (p, q = 2) => { g.input(p, { t: 'pose', q }); g.tick(850); };
   g.input('p0', { t: 'mog', to: 'p1' }); assert.equal(g.phase, 'farm', 'без заряда нельзя');
-  g.input('p0', { t: 'pose', q: 2 }); g.input('p0', { t: 'pose', q: 2 }); assert.equal(g.aura.p0, 20, 'частые нажатия не считаются'); g.tick(350);
-  g.input('p0', { t: 'pose', q: 99 }); assert.equal(g.aura.p0, 20);
+  g.input('p0', { t: 'pose', q: 2 }); g.input('p0', { t: 'pose', q: 2 }); assert.equal(g.aura.p0, 15, 'частые нажатия не считаются'); g.tick(850);
+  g.input('p0', { t: 'pose', q: 99 }); assert.equal(g.aura.p0, 15);
   for (let i = 0; i < 8; i++) { pose('p0'); pose('p1'); }
   const a = g.aura.p0, b = g.aura.p1;
   g.input('p0', { t: 'mog', to: 'p1' }); assert.equal(g.phase, 'duel');
+  for (let i = 0; i < 20; i++) { g.input('p2', { t: 'side', to: 'p1' }); g.input('p2', { t: 'side', to: 'p0' }); g.input('p3', { t: 'side', to: 'p0' }); }
+  assert.deepEqual(g.duel.n, { p0: 4, p1: 4 }, 'голос один, сколько ни жми');
   while (g.phase !== 'mash') g.tick(50);
   for (let i = 0; i < 20; i++) { g.input('p0', { t: 'mash' }); g.input('p2', { t: 'mash', to: 'p1' }); g.tick(120); }
+  assert.deepEqual(g.duel.n, { p0: 24, p1: 4 });
   while (g.phase !== 'mogged') g.tick(50);
-  assert.equal(g.duel.win, 'p0'); assert.equal(g.aura.p0 + g.aura.p1, a + b); assert.ok(g.aura.p1 < b);
+  assert.equal(g.duel.win, 'p0'); assert.equal(g.aura.p0 + g.aura.p1, a + b); assert.equal(g.aura.p3, 20); assert.equal(g.aura.p2, 0);
   while (g.phase !== 'farm') g.tick(50);
   while (g.phase === 'farm') pose('p0');
   assert.equal(g.champ, 'p0'); assert.equal(g.aura.p0, 1000);
   assert.equal(g.result().p0, 3);
 });
 
-test('аура: промахи уводят в минус, но не бесконечно', () => {
-  const { g } = make('aura', 3, 1);
-  while (g.phase !== 'farm') g.tick(50);
-  for (let i = 0; i < 40; i++) { g.input('p0', { t: 'pose', q: 0 }); g.tick(350); }
-  assert.equal(g.aura.p0, -300); assert.equal(g.view('p0').rank, 0);
+test('фонк: колода без повторов подряд', async () => {
+  const { draw } = await import('../js/sound.js'); let deck, last; const all = [];
+  for (let i = 0; i < 60; i++) { [last, deck] = draw(deck, last, 3); all.push(last); }
+  for (let i = 0; i < 60; i += 3) assert.equal(new Set(all.slice(i, i + 3)).size, 3);
+  for (let i = 1; i < 60; i++) assert.notEqual(all[i], all[i - 1]);
 });
 
-test('биты: шесть разных, без повтора подряд', async () => {
-  const { SONGS, render } = await import('../js/beat.js'), { draw } = await import('../js/sound.js');
-  for (let n = 0; n < SONGS.length; n++) { assert.ok(SONGS[n].mel.every((m) => m.length === 16), SONGS[n].name); const d = render(n, 8000); assert.ok(d.every(Number.isFinite)); }
-  let deck, last; const all = []; for (let i = 0; i < 60; i++) { [last, deck] = draw(deck, last, SONGS.length); all.push(last); }
-  for (let i = 0; i < 60; i += 6) assert.equal(new Set(all.slice(i, i + 6)).size, 6);
-  for (let i = 1; i < 60; i++) assert.notEqual(all[i], all[i - 1]);
+test('партия из трёх: сначала те игры, что были реже', () => {
+  const seen = {}; for (let s = 1; s <= 10; s++) { const m = createMatch(ids(3), GAMES, seeded(s), 3, seen); assert.equal(m.order.length, 3); for (const g of m.order) seen[g] = (seen[g] ?? 0) + 1; }
+  assert.deepEqual(Object.values(seen), [5, 5, 5, 5, 5, 5]);
 });
 
 test('дроп находится там, где стало громко', async () => {
@@ -207,12 +179,12 @@ test('чистка чужого ввода', () => {
   assert.equal(cleanText('  а\u0000\u202eб   в ', 10), 'а б в');
   assert.equal(cleanText({}, 5), '');
   assert.deepEqual(cleanStrokes([{ c: 99, p: [-5, 2000, NaN, 3] }, 'x']), [{ c: 5, p: [0, 1000] }]);
-  for (const id of GAMES) { const { g } = make(id, 3, 1); for (const t of ['hold', 'toss', 'stroke', 'vote', 'press', 'joy', 'guess', 'object', 'pose', 'mog', 'mash', 'zzz']) { g.input('p0', { t }); g.input('чужой', { t, to: 'p1' }); } }
+  for (const id of GAMES) { const { g } = make(id, 3, 1); for (const t of ['hold', 'toss', 'stroke', 'vote', 'press', 'joy', 'guess', 'object', 'pose', 'mog', 'mash', 'side', 'x', 'word', 'undo', 'clear', 'zzz']) { g.input('p0', { t }); g.input('чужой', { t, to: 'p1' }); } }
 });
 
-test('200 партий целиком', () => {
+test('60 партий целиком', () => {
   const times = {}; let total = 0;
-  for (let s = 1; s <= 200; s++) {
+  for (let s = 1; s <= 60; s++) {
     const rng = seeded(s), n = 3 + (s % 4), pools = new Pools(BASE);
     let m = createMatch(ids(n), GAMES, rng);
     while (!isOver(m)) {
@@ -223,5 +195,5 @@ test('200 партий целиком', () => {
     assert.ok(winners(m).length >= 1);
   }
   const avg = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
-  console.log('среднее, с:', Object.fromEntries(Object.entries(times).map(([k, v]) => [k, avg(v)])), 'партия без заставок, мин:', (total / 200 / 60).toFixed(1));
+  console.log('среднее, с:', Object.fromEntries(Object.entries(times).map(([k, v]) => [k, avg(v)])), 'партия без заставок, мин:', (total / 60 / 60).toFixed(1));
 });

@@ -5,7 +5,7 @@ import { INKS, santa } from './draw.js';
 import { WARDROBE, SLOTS, cleanFit, randomFit } from './fit.js';
 import { SAY } from './sfx.js';
 import { RANKS, CHARGE } from './games/aura.js';
-import { faceEditor, paper } from './phone/pen.js';
+import { faceEditor, paper, turned, flat, inside } from './phone/pen.js';
 
 const q = new URLSearchParams(location.search);
 const app = document.getElementById('app'), netBar = document.getElementById('net');
@@ -29,12 +29,16 @@ const h = (tag, props = {}, ...kids) => {
 const rnd = (a) => a[Math.floor(Math.random() * a.length)];
 const nick = (id) => roster[id]?.name ?? 'кто-то';
 const color = (id) => roster[id]?.color ?? '#888';
-const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* нет вибрации */ } };
+const buzz = (ms) => { try { if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(ms); } catch { /* нет вибрации */ } };
 // Срабатывает в момент касания: экран может перерисоваться раньше, чем палец отпустят.
 const tap = (text, fn, cls = '', extra = {}) => h('button', { type: 'button', className: 'btn ' + cls, onpointerdown: (e) => { e.preventDefault(); buzz(15); fn(e); }, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } }, ...extra }, text);
-const scr = (cls, ...kids) => h('section', { className: 'scr ' + cls }, ...kids);
+// Экран лежит на боку: персонаж слева, остальное справа.
+const scr = (cls, ...kids) => {
+  const l = kids.filter(Boolean), i = l.findIndex((x) => x.classList?.contains('hero'));
+  return cls.includes('mid') && i >= 0 && l.length > 1 ? h('section', { className: 'scr two ' + cls }, h('div', { className: 'lft' }, l[i]), h('div', { className: 'rgt' }, ...l.filter((_, n) => n !== i))) : h('section', { className: 'scr ' + cls }, ...l);
+};
 
-let roster = {}, view = null, mounted = null, mountKey = '', deadline = 0, client = null, known = null, step = null; // step: шаг мастера, null — мастер закрыт
+let own = [], roster = {}, view = null, mounted = null, mountKey = '', deadline = 0, client = null, known = null, step = null; // step: шаг мастера, null — мастер закрыт
 const send = (o) => client?.send(o);
 
 // Живая картинка: рисуется, пока элемент на экране.
@@ -60,11 +64,13 @@ const hero = (id, pose = 'idle', size = 260) => live(320, size * 1.5, (c, t) => 
 // Кнопка с портретом игрока.
 const face = (id, fn) => { const b = tap('', fn, 'who', { style: `--c:${color(id)}` }); b.dataset.id = id; b.append(live(130, 104, (c, t) => santa(c, 60, 116, 88, who(id), { t, noShadow: 1, head: Math.sin(t * 3) * 0.08 })), h('span', {}, nick(id))); return b; };
 
-const huge = (t) => h('p', { className: 'huge', style: `font-size:min(52px,calc((100vw - 44px)/${Math.max(...t.split(' ').map((x) => x.length)) * 0.8}))` }, t);
+const huge = (t) => h('p', { className: 'huge', style: `font-size:min(17cqh,calc(54cqw/${Math.max(...t.split(' ').map((x) => x.length)) * 0.8}))` }, t);
 
 const DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><g fill="currentColor" stroke="none"><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="16" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="12" cy="12" r="1.7"/></g></svg>';
 function field(label, max, ideas, value = '', ph = '') {
   const input = h('input', { type: 'text', maxLength: max, value, placeholder: ph, autocomplete: 'off', enterKeyHint: 'done', onkeydown: (e) => { if (e.key === 'Enter') input.blur(); } });
+  // Клавиатура выезжает вертикально, поэтому на повёрнутой странице спрашиваем системным окном.
+  input.addEventListener('pointerdown', (e) => { if (!turned()) return; e.preventDefault(); setTimeout(() => { const v = prompt(label, input.value); if (v !== null) { input.value = v.trim().slice(0, max); input.dispatchEvent(new Event('input')); } }, 0); });
   input.setAttribute('aria-label', label);
   const dice = h('button', { type: 'button', className: 'dice', onclick: () => { input.value = rnd(ideas); } });
   dice.innerHTML = DICE; dice.setAttribute('aria-label', 'Придумай за меня');
@@ -74,8 +80,7 @@ const texts = (k) => BASE[k].map((c) => c.text);
 // Шутки: одна карточка на экран.
 const JOKES = [
   { k: 'taunt', ask: 'Что крикнешь утопленнику?', max: LIMITS.taunt, ideas: TAUNTS, ph: 'Сходи за хлебушком!', pose: 'party' },
-  { k: 'words', ask: 'Что пусть рисуют?', max: LIMITS.words, ideas: texts('words'), ph: 'сосед с дрелью', pose: 'idle' },
-  { k: 'commands', ask: 'Что орать на кухне?', max: LIMITS.commands, ideas: texts('commands'), ph: 'пылесосить кота', pose: 'yell' },
+  { k: 'words', ask: 'Что пусть рисуют другие?', max: LIMITS.words, ideas: texts('words'), ph: 'сосед с дрелью', pose: 'idle' },
   { k: 'topics', ask: 'О чём орать с бомбой?', max: LIMITS.topics, ideas: texts('topics'), ph: 'отмазки не ехать к маме', pose: 'dizzy' },
 ];
 let tab = 'hat', editOnly = false, joining = false;
@@ -99,13 +104,13 @@ const STEPS = {
       if (!sendProfile()) { err.textContent = 'Телевизор не отвечает, жми ещё раз'; return; }
       if (editOnly) { editOnly = false; go(null); } else joining = true;
     } }, editOnly ? 'Готово' : 'За стол!');
-    return scr('wiz', h('div', { className: 'stage' }, hero(mem.pid, 'idle', 190), h('button', { type: 'button', className: 'btn small rnd', onclick: () => { mem.fit = randomFit(); save(); fill(); } }, 'Рандом')), name.el, tabs, grid, err, ok);
+    return h('section', { className: 'scr two wiz' }, h('div', { className: 'lft' }, h('div', { className: 'stage' }, hero(mem.pid, 'idle', 190), h('button', { type: 'button', className: 'btn small rnd', onclick: () => { mem.fit = randomFit(); save(); fill(); } }, 'Рандом')), name.el), h('div', { className: 'rgt top' }, tabs, grid, err, ok));
   },
   face() {
     const pen = faceEditor(mem.face), inks = h('div', { className: 'inks' }), names = ['чёрный', 'красный', 'синий', 'зелёный', 'коричневый', 'белый'];
     INKS.forEach((c, i) => { const b = h('button', { type: 'button', className: 'ink' + (i ? '' : ' on'), style: 'background:' + c, onclick: () => { pen.ink(i); for (const x of inks.children) x.classList.toggle('on', x === b); } }); b.setAttribute('aria-label', names[i]); inks.append(b); });
-    return scr('mid', h('h1', {}, 'Рисуй рожу'), pen.el, inks, h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn line small', onclick: pen.undo }, 'Назад на линию'), h('button', { type: 'button', className: 'btn line small', onclick: () => pen.set([]) }, 'Стереть')),
-      h('button', { type: 'button', className: 'btn hot next', onclick: () => { mem.face = pen.get(); save(); go('me'); } }, 'Красота!'));
+    return h('section', { className: 'scr two' }, h('div', { className: 'lft half' }, pen.el), h('div', { className: 'rgt' }, h('h1', {}, 'Рисуй рожу'), inks, h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn line small', onclick: pen.undo }, 'Назад на линию'), h('button', { type: 'button', className: 'btn line small', onclick: () => pen.set([]) }, 'Стереть')),
+      h('button', { type: 'button', className: 'btn hot next', onclick: () => { mem.face = pen.get(); save(); go('me'); } }, 'Красота!')));
   },
 };
 function joke(i) {
@@ -115,24 +120,70 @@ function joke(i) {
     if (v) { if (j.k === 'taunt') { mem.taunt = v; save(); sendProfile(); } else send({ t: 'cards', cards: { [j.k]: [v] } }); }
     go(i + 1 < JOKES.length ? i + 1 : null);
   };
-  return scr('mid wiz', h('div', { className: 'dots' }, ...JOKES.map((_, n) => h('i', { className: n <= i ? 'on' : '' }))), hero(mem.pid, j.pose, 200), h('p', { className: 'big' }, j.ask), f.el,
+  return scr('mid', h('div', { className: 'dots' }, ...JOKES.map((_, n) => h('i', { className: n <= i ? 'on' : '' }))), hero(mem.pid, j.pose, 200), h('p', { className: 'big' }, j.ask), f.el,
     h('button', { type: 'button', className: 'btn hot next', onclick: next }, i + 1 < JOKES.length ? 'Дальше' : 'Погнали!'));
 }
 // Пульт мемных звуков: жмёшь ты, орёт телевизор.
-const board = () => h('div', { className: 'board' }, ...Object.entries(SAY).map(([n, t]) => tap(t, () => send({ t: 'sfx', n }), 'pad-' + n)));
+const board = () => h('div', { className: 'board' }, ...[...Object.entries(SAY), ...own.map((t, i) => ['own:' + i, t])].map(([n, t], i) => tap(t, () => send({ t: 'sfx', n }), 'pad' + (i % 6))));
+
+// Фарм ауры: каждый раз другое задание. Ничего не жмёшь — ничего не теряешь.
+function arenaOf(done, ready) {
+  const el = h('div', { className: 'arena' }), W = 420, H = 300; let end = null, timer = 0, last = -1, alive = true;
+  const R = (c, x, y, w, hh, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, hh, r); c.fill(); };
+  const finish = (q) => {
+    if (!end) return; end = null; clearTimeout(timer); el.classList.add(q ? 'good' : q === 0 ? 'fail' : 'late');
+    el.append(h('p', { className: 'verdict' }, q === null ? 'Проспал' : ['Кринж', 'Норм', 'Сигма!'][q])); if (q !== null) done(q, last); timer = setTimeout(next, 850);
+  };
+  const say = (t) => h('p', { className: 'ask' }, t);
+  const KIND = [
+    () => { // поймай зелёное
+      let pos = 0; const G = 0.19, E = 0.07, s0 = Math.random() * 2;
+      const cv0 = (c) => { R(c, 4, 22, W - 8, 52, 26, '#1C1230'); R(c, 10, 28, W - 20, 40, 20, '#FF6B5E'); R(c, 10 + (W - 20) * (0.5 - G), 28, (W - 20) * G * 2, 40, 8, '#3DDC97'); R(c, 10 + (W - 20) * (0.5 - E), 28, (W - 20) * E * 2, 40, 5, '#FFE27A'); const x = 16 + (W - 32) * pos; R(c, x - 9, 10, 18, 76, 9, '#1C1230'); R(c, x - 5, 14, 10, 68, 5, '#fff'); };
+      const cv = live(W, 90, (c, t) => { if (end) pos = Math.abs(((s0 + t * 0.85) % 2) - 1); cv0(c); });
+      return { ask: 'Жми в зелёном', kids: [cv], down: () => { const o = Math.abs(pos - 0.5); finish(o < E ? 2 : o < G ? 1 : 0); } };
+    },
+    () => { // смахни по стрелке
+      const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], d = rnd(D), t0 = performance.now(); let p = null;
+      return { ask: 'Смахни туда', kids: [live(200, 170, (c, t) => { const j = Math.sin(t * 7) * 10; c.save(); c.translate(100 + d[0] * j, 85 + d[1] * j); c.rotate(Math.atan2(d[1], d[0])); c.lineJoin = 'round'; c.beginPath(); c.moveTo(-70, -22); c.lineTo(6, -22); c.lineTo(6, -56); c.lineTo(74, 0); c.lineTo(6, 56); c.lineTo(6, 22); c.lineTo(-70, 22); c.closePath(); c.fillStyle = '#FFC83D'; c.fill(); c.lineWidth = 8; c.strokeStyle = '#1C1230'; c.stroke(); c.restore(); })],
+        down: (e) => { p = flat(e); }, move: (e) => { if (!p) return; const q = flat(e), x = q[0] - p[0], y = q[1] - p[1]; if (Math.hypot(x, y) < 38) return; p = null; finish((x * d[0] + y * d[1]) / Math.hypot(x, y) > 0.7 ? (performance.now() - t0 < 1700 ? 2 : 1) : 0); } };
+    },
+    () => { // держи и отпусти в кольце
+      let r = 0, on = false, was = 0; const cv = live(220, 200, (c, t) => { if (on && end) r = Math.min(1.25, r + Math.min(0.1, t - was) * 0.68); was = t; c.lineWidth = 26; c.strokeStyle = '#3DDC97'; c.beginPath(); c.arc(110, 100, 74, 0, 7); c.stroke(); c.lineWidth = 5; c.strokeStyle = '#1C1230'; for (const q of [61, 87]) { c.beginPath(); c.arc(110, 100, q, 0, 7); c.stroke(); } c.fillStyle = r > 1.12 ? '#FF6B5E' : '#FFC83D'; c.beginPath(); c.arc(110, 100, 14 + r * 62, 0, 7); c.fill(); c.lineWidth = 6; c.stroke(); });
+      return { ask: 'Держи, отпусти в зелёном', kids: [cv], down: () => { on = true; }, up: () => { if (!on) return; on = false; const R0 = 14 + r * 62, o = Math.abs(R0 - 74); if (R0 < 30) { r = 0; return; } finish(o < 6 ? 2 : o < 15 ? 1 : 0); } };
+    },
+    () => { // повтори позу
+      const P = [{ arms: 1 }, { rot: 0.4, arms: 0.2 }, { rot: -0.4, arms: 0.2 }, { squash: 0.4 }, { arms: 1, rot: 0.35 }].map((o) => [o, Math.random()]).sort((a, b) => a[1] - b[1]).slice(0, 3).map((x) => x[0]), t0 = performance.now(), want = Math.floor(Math.random() * 3);
+      const one = (o, w) => live(w, w, (c, t) => santa(c, w / 2, w * 0.93, w * 0.74, me(), { t, noShadow: 1, ...o }));
+      return { ask: 'Повтори позу', kids: [h('div', { className: 'model' }, one(P[want], 130)), h('div', { className: 'three' }, ...P.map((o, i) => { const b = h('button', { type: 'button', onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); finish(i === want ? (performance.now() - t0 < 2200 ? 2 : 1) : 0); } }, one(o, 100)); return b; }))] };
+    },
+    () => { // собери огоньки
+      const t0 = performance.now(); let n = 4;
+      return { ask: 'Собери ауру', kids: [h('div', { className: 'orbs' }, ...[[12, 20], [70, 12], [36, 55], [82, 60]].map(([x, y]) => { const b = h('button', { type: 'button', className: 'orb', style: `left:${x + Math.random() * 8 - 4}%;top:${y + Math.random() * 10 - 5}%`, onpointerdown: (e) => { e.preventDefault(); e.stopPropagation(); if (b.classList.contains('got')) return; b.classList.add('got'); buzz(8); if (--n === 0) finish(performance.now() - t0 < 2600 ? 2 : 1); } }); return b; }))] };
+    },
+  ];
+  let k = {};
+  function next() {
+    if (!alive) return; if (!ready()) { timer = setTimeout(next, 200); return; }
+    let i; do i = Math.floor(Math.random() * KIND.length); while (i === last); last = i; end = 1; el.className = 'arena'; k = KIND[i](); el.replaceChildren(say(k.ask), ...k.kids); timer = setTimeout(() => finish(null), 7000);
+  }
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!end) return; try { el.setPointerCapture(e.pointerId); } catch { /* ок */ } k.down?.(e); });
+  el.addEventListener('pointermove', (e) => end && k.move?.(e)); el.addEventListener('pointerup', (e) => end && k.up?.(e)); el.addEventListener('pointercancel', (e) => end && k.up?.(e)); el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.replaceChildren(say('Готовься…')); timer = setTimeout(next, 600); window.__pose = (q) => end && finish(q); // __pose — для ботов на стенде
+  return { el, off: () => { alive = false; clearTimeout(timer); } };
+}
 
 const SCREENS = {
   lobby: { stable: 1, mount(v) {
     const start = tap('', () => send({ t: 'start' }), 'hot start'), line = h('p', { className: 'dim' });
     const el = scr('mid', hero(mem.pid, 'idle', 210), h('p', { className: 'tag' }, mem.name ?? ''), board(), line, start,
-      h('div', { className: 'row', style: 'width:100%' }, h('button', { type: 'button', className: 'btn line small', onclick: () => { editOnly = true; go('me'); } }, 'Гардероб'), h('button', { type: 'button', className: 'btn line small', onclick: () => go(1) }, 'Ещё шутки')));
+      h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn line small', onclick: () => { editOnly = true; go('me'); } }, 'Гардероб'), h('button', { type: 'button', className: 'btn line small', onclick: () => go(1) }, 'Ещё шутки')));
     const update = (x) => {
       line.textContent = x.n < 3 ? `Ждём ещё ${3 - x.n}` : x.leader ? '' : `Запускает ${nick(x.lead)}`; line.hidden = !line.textContent;
       start.hidden = !(x.leader && x.n >= 3); start.textContent = x.again ? 'Ещё раз!' : 'Погнали!';
     };
     update(v); return { el, update };
   } },
-  intro: { mount: (v) => scr('mid', hero(mem.pid, 'party', 230), h('h1', {}, INFO[v.game].name), h('p', {}, 'Глянь на телевизор'), board()) },
+  intro: { mount: (v) => scr('mid', hero(mem.pid, 'party', 230), h('h1', {}, INFO[v.game].name), h('p', { className: 'rule' }, INFO[v.game].rule), board()) },
   wait: { mount: () => scr('mid', hero(mem.pid, 'sad', 260), h('h1', {}, 'Жди следующую'), board()) },
   full: { mount: () => scr('mid', h('h1', {}, 'Мест нет'), h('p', {}, 'Уже шестеро')) },
   pause: { mount: () => scr('mid', hero(mem.pid, 'freeze', 260), h('h1', {}, 'Пауза')) },
@@ -143,112 +194,90 @@ const SCREENS = {
     const set = (x) => { if (on === x) return; on = x; b.classList.toggle('on', x); send({ t: 'hold', on: x }); };
     const b = h('button', { type: 'button', className: 'hold', onpointerdown: (e) => { e.preventDefault(); id = e.pointerId; try { b.setPointerCapture(id); } catch { /* ок */ } set(true); }, onpointerup: () => set(false), onpointercancel: () => set(false), onlostpointercapture: () => set(false), oncontextmenu: (e) => e.preventDefault() });
     const update = (x) => {
-      st = x.st; b.textContent = { ready: 'Глаза на деда!', run: 'Держи!', caught: 'Палево!', finish: `Ням! Ты ${x.place}-й`, over: 'Дед встал' }[x.st]; b.classList.toggle('bad', x.st === 'caught');
+      st = x.st; b.textContent = { ready: 'Глаза на деда!', run: 'Держи и крадись!', caught: 'Палево!', finish: `Ням! Ты ${x.place}-й`, over: 'Дед встал' }[x.st]; b.classList.toggle('bad', x.st === 'caught');
     };
     update(v);
     // Повтор на случай, если нажатие потерялось при переподключении.
     const t = setInterval(() => { if (on) send({ t: 'hold', on: true }); }, 400);
-    return { el: scr('lock', top, b), update, off: () => clearInterval(t) };
+    return { el: h('section', { className: 'scr two lock' }, h('div', { className: 'lft' }, top), h('div', { className: 'rgt' }, b)), update, off: () => clearInterval(t) };
   } },
 
   bomb: { mount(v) {
     const by = v.by ? h('p', { className: 'dim' }, `Автор: ${v.by}`) : null;
     if (v.phase === 'boom') return scr('mid', hero(v.holder, 'dizzy', 270), h('p', { className: 'big' }, v.mine ? 'Рвануло у тебя!' : 'Бабах!'));
-    if (v.phase === 'topic') return scr('mid', hero(v.holder, v.mine ? 'yell' : 'idle', 210), h('p', { className: 'big' }, v.topic), v.mine && h('p', { className: 'tag' }, 'Ты первый!'), by);
+    if (v.phase === 'topic') return scr('mid', hero(v.holder, v.mine ? 'yell' : 'idle', 210), h('p', { className: 'big' }, v.topic), v.mine && h('p', { className: 'tag' }, 'Ты первый!'), v.rich > 1 && h('p', { className: 'tag' }, 'Взрыв за два!'), by);
     const no = v.canObject && tap(`Не считается!${v.objected ? ' (' + v.objected + ')' : ''}`, () => send({ t: 'object' }), 'line');
     if (!v.mine) return scr('mid', hero(v.holder, 'yell', 230), h('p', { className: 'big' }, v.topic), no);
-    return scr('', h('p', { className: 'big', style: 'text-align:center' }, v.topic), h('p', { style: 'text-align:center;font-weight:800' }, 'Крикни и кидай!'), h('div', { className: 'faces grow' }, ...v.targets.map((t) => face(t, () => send({ t: 'toss', to: t })))), no);
+    return scr('', h('p', { className: 'big', style: 'text-align:center' }, v.topic), h('p', { style: 'text-align:center;font-weight:800' }, 'Крикни слово и кидай!'), h('div', { className: 'faces grow' }, ...v.targets.map((t) => face(t, () => send({ t: 'toss', to: t })))), no);
   }, bg: (v) => (v.phase !== 'topic' && v.mine ? '#B3261E' : '#04342C') },
 
-  impostor: { stable: 1, key: (v) => v.phase + (v.turn ?? ''), mount(v) {
-    const secret = () => (v.impostor ? h('div', {}, huge('Самозванец'), h('p', { className: 'big' }, v.theme), h('p', {}, 'Слова не знаешь. Ври!')) : h('div', {}, h('p', {}, 'Рисуем:'), huge(v.word)));
-    // Секрет виден, только пока держишь палец: соседи смотрят через плечо.
-    const peek = () => {
-      const b = h('button', { type: 'button', className: 'btn line peek', oncontextmenu: (e) => e.preventDefault() });
-      const hide = () => { b.textContent = 'Подержи: секрет'; };
-      b.onpointerdown = (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* ок */ } b.textContent = v.impostor ? `Самозванец. Тема: ${v.theme}` : `Слово: ${v.word}`; };
-      b.onpointerup = b.onpointercancel = b.onlostpointercapture = hide; hide();
-      return b;
-    };
-    const wrap = (el, update = () => {}) => ({ el, update });
-    if (v.phase === 'reveal') return wrap(scr('mid', hero(mem.pid, v.impostor ? 'freeze' : 'idle', 210), secret(), h('p', { className: 'dim' }, 'Прикрой экран!')));
-    if (v.phase === 'draw') {
-      if (!v.mine) return wrap(scr('mid', hero(v.who, 'yell', 250), h('p', { className: 'big' }, `Рисует ${nick(v.who)}`), peek()));
-      const c = paper(v.strokes, (id) => (id ? color(id) : color(mem.pid)), (p, end) => send({ t: 'stroke', turn: v.turn, p, end }));
-      return wrap(scr('lock', h('p', { style: 'text-align:center' }, h('b', {}, 'Одна линия, палец не отрывай!')), bar(), c, peek()));
+  draw: { stable: 1, key: (v) => v.phase + v.turn + (v.opts ? (v.opts.length ? 'o' : '') + (v.got ? 'g' : '') : ''), mount(v) {
+    if (v.phase === 'ready') return scr('mid', hero(mem.pid, 'idle', 240), h('p', { className: 'big' }, 'Один рисует, остальные угадывают'), h('p', {}, 'Рисовать будут все по очереди'));
+    if (v.phase === 'choose') return v.words ? scr('pickword', h('p', { className: 'big' }, 'Что нарисуешь?'), h('div', { className: 'duo' }, ...v.words.map((w, i) => tap(w, () => send({ t: 'word', i }), 'word', { style: fit(w, 42) }))), h('p', { className: 'dim' }, 'Никому не показывай!')) : scr('mid', hero(v.who, 'idle', 240), h('p', { className: 'big' }, `${nick(v.who)} сейчас рисует`), h('p', {}, 'Смотри на телевизор и угадывай'));
+    if (v.phase === 'show') return scr('mid', hero(v.gain ? mem.pid : v.who, v.gain ? 'party' : 'sad', 240), huge(v.word), h('p', { className: 'big' }, v.gain ? `Тебе +${v.gain}` : 'Мимо'));
+    if (v.mine) {
+      const pen = paper(send), inks = h('div', { className: 'inks' }), names = ['чёрный', 'красный', 'синий', 'зелёный', 'коричневый', 'ластик'];
+      INKS.forEach((c, i) => { const b = h('button', { type: 'button', className: 'ink' + (i ? '' : ' on'), style: 'background:' + c, onpointerdown: (e) => { e.preventDefault(); pen.ink(i); for (const x of inks.children) x.classList.toggle('on', x === b); } }); b.setAttribute('aria-label', names[i]); inks.append(b); });
+      return h('section', { className: 'scr two lock art' }, pen.el, h('div', { className: 'tools' }, h('p', { className: 'dim' }, 'Рисуй:'), h('p', { className: 'big', style: `font-size:min(30px,calc(20cqw/${Math.max(...v.word.split(' ').map((x) => x.length)) * 0.72}))` }, v.word), inks, tap('Назад', pen.undo, 'line small'), tap('Стереть всё', pen.clear, 'line small'), bar(55000)));
     }
-    if (v.phase === 'talk') {
-      const b = tap('Хватит, голосуем', () => send({ t: 'skip' }), 'line');
-      return wrap(scr('mid', hero(mem.pid, 'yell', 250), h('p', { className: 'big' }, 'Орите! Кто врёт?'), peek(), b), (x) => { if (x.skipped) b.textContent = 'Ждём остальных'; });
-    }
-    if (v.phase === 'vote') {
-      const l = v.targets.map((t) => face(t, () => send({ t: 'vote', to: t })));
-      return wrap(scr('', h('p', { className: 'big', style: 'text-align:center' }, 'Кто врёт?'), h('div', { className: 'faces grow' }, ...l)), (x) => l.forEach((b, i) => { b.style.opacity = !x.voted || x.voted === x.targets[i] ? 1 : 0.35; }));
-    }
-    if (v.phase === 'unmask') return wrap(scr('mid', hero(mem.pid, 'freeze', 270), h('p', { className: 'big' }, 'На телевизор!')));
-    if (v.phase === 'guess') return wrap(v.options ? scr('', h('p', { className: 'big' }, 'Какое было слово?'), h('div', { className: 'list' }, ...v.options.map((o) => tap(o, () => send({ t: 'guess', word: o }))))) : scr('mid', hero(mem.pid, 'party', 260), h('p', { className: 'big' }, 'Гадает…')));
-    return wrap(scr('mid', hero(mem.pid, 'idle', 240), huge(v.word)));
+    if (v.got) return scr('mid', hero(mem.pid, 'party', 260), h('p', { className: 'huge' }, 'Угадал!'), h('p', { className: 'big' }, v.got === 1 ? 'Ты первый' : `Ты ${v.got}-й`));
+    if (!v.opts.length) return scr('mid', hero(mem.pid, 'yell', 250), h('p', { className: 'big' }, 'Что это? Ори догадки!'), h('p', { className: 'dim' }, 'Сейчас появятся варианты'));
+    const keys = h('div', { className: 'keys' }, ...v.opts.map((w) => tap(w, () => { if (!keys.classList.contains('frozen')) send({ t: 'guess', word: w }); }, '', { style: fit(w, 25, 4) }))), head = h('p', { className: 'big', style: 'text-align:center' });
+    return { el: scr('lock', head, keys), update: (x) => { keys.classList.toggle('frozen', x.cold); head.textContent = x.cold ? 'Мимо! Подожди…' : 'Что рисует ' + nick(x.who) + '?'; } };
   } },
 
   aura: { stable: 1, key: (v) => ({ ready: 'farm', duel: 'duel', mash: 'duel' })[v.phase] ?? v.phase, mount(v) {
     if (v.phase === 'over') return scr('mid', hero(v.champ ?? mem.pid, v.champ ? 'cool' : 'sad', 270), h('p', { className: 'big' }, !v.champ ? 'Ауры нет' : v.champ === mem.pid ? 'Ты Тру Адам!' : `${nick(v.champ)}: Тру Адам`));
     const d = v.duel, inIt = d && (d.a === mem.pid || d.b === mem.pid);
     if (v.phase === 'mogged') { const win = d.win === mem.pid; return scr('mid', hero(inIt ? mem.pid : d.win, inIt && !win ? 'sad' : 'cool', 260), h('p', { className: 'huge' }, !inIt ? 'Могнул!' : win ? `+${d.steal}` : `−${d.steal}`), h('p', { className: 'big' }, !inIt ? nick(d.win) : win ? 'Ты могаешь' : 'Тебя могнули')); }
-    if (d) { // боец долбит одну кнопку, болельщики выбирают сторону
-      const mash = (to) => (e) => { e?.preventDefault(); send({ t: 'mash', to }); };
-      if (!inIt) { const el = scr('lock', h('p', { className: 'big', style: 'text-align:center' }, 'За кого долбим?'), h('div', { className: 'faces grow duo' }, face(d.a, mash(d.a)), face(d.b, mash(d.b)))); return { el, update() {} }; }
-      const b = h('button', { type: 'button', className: 'hold mash', onpointerdown: (e) => { buzz(10); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 50); mash(mem.pid)(e); }, oncontextmenu: (e) => e.preventDefault() });
-      return { el: scr('lock', hero(d.a === mem.pid ? d.b : d.a, 'yell', 170), b), update: (x) => { b.textContent = x.phase === 'mash' ? 'Долби!' : 'Готовь палец'; } };
+    if (d) { // боец долбит одну кнопку, остальные один раз выбирают, за кого они
+      if (!inIt) {
+        const vote = (id) => face(id, () => send({ t: 'side', to: id })), l = [vote(d.a), vote(d.b)], head = h('p', { className: 'big', style: 'text-align:center' });
+        return { el: scr('lock', head, h('div', { className: 'faces grow' }, ...l)), update: (x) => { const s = x.duel?.side; head.textContent = s ? `Ты за ${nick(s)}. Ори!` : 'За кого ты? Голос один'; l.forEach((b) => { b.style.opacity = !s || s === b.dataset.id ? 1 : 0.25; b.style.pointerEvents = s ? 'none' : ''; }); } };
+      }
+      const b = h('button', { type: 'button', className: 'hold mash', onpointerdown: (e) => { e.preventDefault(); buzz(10); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 50); send({ t: 'mash' }); }, oncontextmenu: (e) => e.preventDefault() });
+      return { el: h('section', { className: 'scr two lock' }, h('div', { className: 'lft' }, hero(d.a === mem.pid ? d.b : d.a, 'yell', 230)), h('div', { className: 'rgt' }, b)), update: (x) => { b.textContent = x.phase === 'mash' ? 'Долби!' : 'Готовь палец'; } };
     }
-    let cur = v, frozen = 0, note = '', last = 0, pos = 0, ph = 0;
-    const G = 0.15, E = 0.05; // зелёная и золотая зоны от середины
-    let meter = null; meter = live(320, 96, (c, t) => {
-      const dt = Math.min(0.05, t - last); last = t; const stop = performance.now() < frozen;
-      if (!stop) { note = ''; ph += dt * (0.62 + cur.combo * 0.09); pos = Math.abs(((ph * 2) % 2) - 1); if (meter) meter.dataset.pos = pos.toFixed(3); }
-      const R = (x, y, w, hh, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, hh, r); c.fill(); };
-      R(6, 34, 308, 46, 23, '#1C1230'); R(11, 39, 298, 36, 18, '#FF6B5E'); R(11 + 298 * (0.5 - G), 39, 298 * G * 2, 36, 6, '#3DDC97'); R(11 + 298 * (0.5 - E), 39, 298 * E * 2, 36, 4, '#FFE27A');
-      const x = 14 + 292 * pos; R(x - 8, 24, 16, 66, 8, '#1C1230'); R(x - 4, 28, 8, 58, 4, '#fff');
-      if (note) { c.font = '400 24px Dela,sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(note, 160, 20); }
-    }, 'meter');
-    let pose = 'idle'; const rank = h('p', { className: 'tag' }), sum = h('p', { className: 'huge', style: 'text-align:center' });
-    const pic = hero(mem.pid, () => (performance.now() < frozen ? pose : 'idle'), 130);
-    const hit = h('button', { type: 'button', className: 'hold pose', onpointerdown: (e) => {
-      e.preventDefault(); if (cur.phase !== 'farm' || performance.now() < frozen) return;
-      const o = Math.abs(pos - 0.5), k = o < E ? 2 : o < G ? 1 : 0; frozen = performance.now() + 380; pose = k ? 'party' : 'dizzy'; note = ['Кринж', 'Норм', 'Сигма!'][k]; buzz(k ? 20 : 120); send({ t: 'pose', q: k });
-    }, oncontextmenu: (e) => e.preventDefault() }, 'Поза!');
-    const mogs = h('div', { className: 'mogs' }), label = h('p', { style: 'text-align:center;font-weight:800' });
+    let cur = v, pose = 'idle'; const rank = h('p', { className: 'tag' }), sum = h('p', { className: 'huge' }), pic = hero(mem.pid, () => pose, 170);
+    const arena = arenaOf((q, how) => { pose = q ? 'party' : 'dizzy'; setTimeout(() => { pose = 'idle'; }, 700); buzz(q ? 20 : 120); send({ t: 'pose', q, how }); }, () => cur.phase === 'farm');
+    const mogs = h('div', { className: 'mogs' }), label = h('p', { className: 'mlabel' });
     const list = v.targets.map((t) => { const b = face(t, () => { if (cur.ready) send({ t: 'mog', to: t }); }); b.classList.add('mog'); mogs.append(b); return b; });
-    const update = (x) => { cur = x; rank.textContent = RANKS[x.rank][1]; sum.textContent = x.aura; mogs.classList.toggle('off', !x.ready); label.textContent = x.ready ? 'Могни кого-нибудь!' : x.charge >= CHARGE ? 'Заряжено, секунду…' : `Моганье: ${x.charge} из ${CHARGE}`; for (const b of list) b.hidden = !x.targets.includes(b.dataset.id); };
+    const update = (x) => { cur = x; rank.textContent = RANKS[x.rank][1]; sum.textContent = x.aura; mogs.classList.toggle('off', !x.ready); label.textContent = x.ready ? 'Могни!' : x.charge >= CHARGE ? 'Секунду…' : `Заряд ${x.charge}/${CHARGE}`; for (const b of list) b.hidden = !x.targets.includes(b.dataset.id); };
     update(v);
-    return { el: scr('lock aura', h('div', { className: 'row', style: 'align-items:center;justify-content:center' }, pic, h('div', { style: 'text-align:center' }, sum, rank)), meter, hit, label, mogs), update };
+    return { el: h('section', { className: 'scr lock aura' }, h('div', { className: 'stat' }, pic, sum, rank), arena.el, h('div', { className: 'side' }, label, mogs)), update, off: arena.off };
   } },
 
-  kitchen: { mount(v) {
-    if (v.phase === 'ready') return scr('mid', h('p', { className: 'big' }, v.team >= 0 ? 'Твои:' : 'Ори своё, жми чужое'), v.team >= 0 ? h('div', { className: 'faces' }, ...v.mates.map((m) => face(m, () => {}))) : hero(mem.pid, 'yell', 260), v.team >= 0 && h('p', {}, 'Ори своё, жми чужое'));
-    if (v.phase === 'over') return scr('mid', hero(mem.pid, 'party', 270), h('p', { className: 'big' }, 'Гости пришли!'));
-    return scr('lock', h('div', { className: 'order' }, h('span', {}, 'Ори:'), h('span', { className: 'big' }, v.order ? v.order.text + '!' : '…'), v.order && bar(v.order.life)),
-      h('div', { className: 'keys' + (v.frozen ? ' frozen' : '') }, ...v.buttons.map((t) => tap(t, () => send({ t: 'press', text: t }), '', { style: fit(t) }))));
+  kitchen: { stable: 1, mount(v) {
+    let x = 0.5, sx = -1, last = 0, down = false; const knob = h('i'), sum = h('p', { className: 'huge' }), note = h('p', { className: 'big' });
+    const rail = h('div', { className: 'rail' }, h('b', {}, knob));
+    const put = (e) => { x = Math.max(0, Math.min(1, (inside(rail, e)[0] - 0.06) / 0.88)); knob.style.left = x * 100 + '%'; };
+    rail.addEventListener('pointerdown', (e) => { e.preventDefault(); down = true; try { rail.setPointerCapture(e.pointerId); } catch { /* ок */ } put(e); });
+    rail.addEventListener('pointermove', (e) => { if (down || e.pointerType === 'mouse') put(e); }); rail.addEventListener('pointerup', () => { down = false; }); rail.addEventListener('pointercancel', () => { down = false; }); knob.style.left = '50%';
+    const t = setInterval(() => { const now = Date.now(); if (Math.abs(x - sx) > 0.004 || now - last > 500) { sx = x; last = now; send({ t: 'x', x: +x.toFixed(3) }); } }, 45);
+    const update = (z) => { sum.textContent = z.score; rail.classList.toggle('bad', z.stun); note.textContent = z.stun ? 'Труба в лоб!' : z.mag ? 'Магнит!' : z.big ? 'Тазище!' : z.phase === 'over' || z.phase === 'break' ? `Ты ${z.place}-й` : 'Води пальцем'; };
+    update(v); return { el: scr('lock catch', h('div', { className: 'row' }, note, sum), rail), update, off: () => clearInterval(t) };
   } },
 
   battle: { stable: 1, mount(v) {
     const knob = h('i'), info = h('p', { style: 'text-align:center;min-height:1.4em' });
-    let id = null, ox = 0, oy = 0, x = 0, y = 0, sx = 9, sy = 9, last = 0;
+    let keyed = false, id = null, ox = 0, oy = 0, x = 0, y = 0, sx = 9, sy = 9, last = 0;
     const put = () => { knob.style.transform = `translate(${x * 40}px,${y * 40}px)`; };
-    const joy = h('div', { className: 'joy', onpointerdown: (e) => { e.preventDefault(); id = e.pointerId; try { joy.setPointerCapture(id); } catch { /* ок */ } ox = e.clientX; oy = e.clientY; },
-      onpointermove: (e) => { if (e.pointerId !== id) return; x = (e.clientX - ox) / 55; y = (e.clientY - oy) / 55; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } put(); },
+    const joy = h('div', { className: 'joy', onpointerdown: (e) => { e.preventDefault(); id = e.pointerId; try { joy.setPointerCapture(id); } catch { /* ок */ } [ox, oy] = flat(e); },
+      onpointermove: (e) => { if (e.pointerId !== id) return; const q = flat(e); x = (q[0] - ox) / 55; y = (q[1] - oy) / 55; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } put(); },
       onpointerup: () => { id = null; x = y = 0; put(); }, onpointercancel: () => { id = null; x = y = 0; put(); } }, h('b', {}, knob));
     const t = setInterval(() => {
       const now = Date.now();
+      if (held.size) { x = y = 0; for (const c of held) { x += KEYS[c][0]; y += KEYS[c][1]; } put(); keyed = true; } else if (keyed) { keyed = false; x = y = 0; put(); }
       if ((Math.abs(x - sx) + Math.abs(y - sy) > 0.04) || now - last > 300) { sx = x; sy = y; last = now; send({ t: 'joy', x: +x.toFixed(2), y: +y.toFixed(2) }); }
     }, 50);
     const act = (text, m, cls) => { const b = h('button', { type: 'button', className: 'act ' + cls, onpointerdown: (e) => { e.preventDefault(); buzz(15); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 120); send({ t: m }); } }, text); return b; };
     const push = act('Толкнуть', 'push', '');
-    const update = (z) => { info.textContent = z.phase === 'over' ? (z.champ === mem.pid ? 'Ты король льдины!' : 'Всё!') : z.alive ? '' : 'Буль! Мсти снежками'; push.style.visibility = z.alive ? '' : 'hidden'; };
+    const update = (z) => { info.textContent = z.phase === 'over' ? (z.champ === mem.pid ? 'Ты король льдины!' : 'Всё!') : z.alive ? `Жизней: ${z.lives}` : z.lives > 0 ? 'Буль! Сейчас вернёшься' : 'Утонул! Мсти снежками'; push.style.visibility = z.alive ? '' : 'hidden'; };
     update(v);
     return { el: scr('lock', info, h('div', { className: 'pad' }, joy, h('div', { className: 'acts' }, act('Снежок', 'ball', 'ball'), push))), update, off: () => clearInterval(t) };
   } },
 };
-const BG = { aura: '#3A1280', grandpa: '#26215C', bomb: '#04342C', impostor: '#3C3489', kitchen: '#712B13', battle: '#0C447C' };
+const BG = { aura: '#3A1280', grandpa: '#26215C', bomb: '#04342C', draw: '#3C3489', kitchen: '#712B13', battle: '#0C447C' };
 
 function bar(life) {
   const left = Math.max(1, deadline - performance.now()), i = h('i');
@@ -256,7 +285,7 @@ function bar(life) {
   return h('div', { className: 'bar' }, i);
 }
 // Размер букв на кнопке по самому длинному слову, чтобы слова не рвались.
-const fit = (t) => `font-size:min(32px,calc((50vw - 52px)/${Math.max(...t.split(' ').map((x) => x.length)) * 0.7}))`;
+const fit = (t, max = 32, cols = 2) => `font-size:min(${max}px,calc((${100 / cols}cqw - 44px)/${Math.max(...t.split(' ').map((x) => x.length)) * 0.72}))`;
 
 function render(force) {
   if (view?.screen === 'full') step = null;
@@ -281,7 +310,7 @@ function render(force) {
 
 function onMsg(m) {
   if (m.t === 'who') send({ t: 'hello', pid: mem.pid });
-  else if (m.t === 'roster') { roster = m.ps; document.body.style.setProperty('--me', color(mem.pid)); }
+  else if (m.t === 'roster') { roster = m.ps; if (String(own) !== String(m.own ?? [])) { own = m.own ?? []; if (step === null) mountKey = ''; } document.body.style.setProperty('--me', color(mem.pid)); }
   else if (m.t === 'you') { const was = known; known = m.known; if (known) { if (joining && m.saved) { joining = false; step = 0; } else if (!m.saved) { if (!was) step = null; if (mem.name) sendProfile(); } if (step !== null) send({ t: 'busy', on: true }); } render(); }
   else if (m.t === 'view') { deadline = performance.now() + (m.ms ?? 0); view = m.v; render(); }
   else if (m.t === 'buzz') { buzz(m.ms); document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash'); }
@@ -290,12 +319,19 @@ function onMsg(m) {
 async function awake() { try { await navigator.wakeLock?.request('screen'); } catch { /* не поддерживается */ } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake(); });
 document.addEventListener('pointerdown', awake, { once: true });
+// На андроиде разворачиваем на весь экран и кладём боком; айфон этого не умеет, там страница лежит сама.
+let wide = 0;
+document.addEventListener('click', () => { if (wide > 2 || document.fullscreenElement || !matchMedia('(pointer:coarse)').matches || !document.documentElement.requestFullscreen) return; wide++; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); });
+// Клавиши для игры с компьютера.
+const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }, held = new Set();
+addEventListener('keydown', (e) => { if (view?.screen !== 'battle' || step !== null || e.repeat) return; if (KEYS[e.code]) held.add(e.code); else if (e.code === 'Space') { e.preventDefault(); send({ t: 'ball' }); } else if (e.code === 'ShiftLeft' || e.code === 'KeyE') send({ t: 'push' }); });
+addEventListener('keyup', (e) => held.delete(e.code)); addEventListener('blur', () => held.clear());
 
 function askRoom() {
   const f = h('input', { type: 'text', maxLength: 5, autocomplete: 'off', autocapitalize: 'characters', placeholder: 'ABCDE', style: 'text-transform:uppercase;text-align:center;font-size:28px' });
   const err = h('p', { className: 'err', role: 'alert' });
   const go = () => { const r = f.value.trim().toUpperCase(); if (!/^[A-Z]{5}$/.test(r)) { err.textContent = 'Код из пяти букв, он на телевизоре'; return; } q.set('r', r); location.search = q.toString(); };
-  app.replaceChildren(scr('mid', h('h1', {}, 'Горим, гости едут!'), h('p', {}, 'Наведи камеру на QR на телевизоре или впиши код комнаты'), h('div', { className: 'row', style: 'width:100%' }, f), err, h('button', { type: 'button', className: 'btn hot', onclick: go }, 'Войти'),
+  app.replaceChildren(scr('mid', h('h1', {}, 'Горим, гости едут!'), h('p', {}, 'Наведи камеру на QR на телевизоре или впиши код комнаты'), h('div', { className: 'row' }, f), err, h('button', { type: 'button', className: 'btn hot', onclick: go }, 'Войти'),
     h('a', { href: 'tv.html', style: 'color:#FAC775' }, 'Это телевизор или ноутбук? Открой общий экран')));
 }
 

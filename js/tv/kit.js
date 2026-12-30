@@ -53,7 +53,7 @@ export function kit(ctx) {
     k.at(x, y, 1 + (hot ? Math.abs(Math.sin(k.t * 6)) * 0.12 : 0), 0, () => {
       b.c(0, 0, r, INK, 0); ctx.strokeStyle = hot ? '#FF3B4E' : '#FFC83D'; ctx.lineWidth = 14; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(0, 0, r - 11, -TAU / 4, -TAU / 4 + TAU * Math.max(0.001, Math.min(1, ms / total))); ctx.stroke();
-      k.text(s, 0, 0, 54, '#fff', { align: 'center', middle: 1, dela: 1 });
+      k.text(s, 0, 0, 54, '#fff', { align: 'center', middle: 1, dela: 1, w: r * 1.45 });
     });
   };
   k.santa = (p, x, y, h, o) => santa(ctx, x, y, h, p, { t: k.t, ...o });

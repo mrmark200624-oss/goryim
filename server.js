@@ -8,8 +8,8 @@ import { WebSocketServer } from 'ws';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8027;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
-const PUBLIC = /^\/(?:(?:index|tv)\.html|(?:js|css|vendor|test)\/[\w./-]+)$/;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp3': 'audio/mpeg' };
+const PUBLIC = /^\/(?:(?:index|tv)\.html|(?:js|css|vendor|test|audio)\/[\w./-]+)$/;
 
 function lanUrl() {
   const list = Object.entries(os.networkInterfaces())

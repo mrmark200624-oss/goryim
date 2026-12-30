@@ -1,84 +1,74 @@
-// Все звуки синтезируются на месте, файлов нет.
-import { render, SONGS, beatOf, introOf } from './beat.js';
-let ac = null, out = null, on = true;
+// Звуки и песни лежат файлами в audio/, откуда они — audio/CREDITS.md.
+import { SAY } from './sfx.js';
+const FX = { oof: 1, bruh: 1, airhorn: 0.7, trombone: 0.9, badumtss: 1, scratch: 0.8, wilhelm: 1, goat: 1, fart: 0.9, dundun: 1, violin: 0.7, wow: 1, crickets: 0.8, pipe: 1, laugh: 0.8, yay: 0.8, angel: 0.9, correct: 0.6, wrong: 0.55, explosion: 1.1, punch: 0.9, splash: 0.7, drumroll: 0.7, boom: 1.2, boing: 0.7, snore: 0.6, snow: 0.8, throw: 0.4, doorbell: 0.6, slap: 0.9, levelup: 0.6, coin: 0.35, crunch: 0.6, chicken: 0.8, cat: 0.8, yawn: 0.9, tick: 0.5, goose: 0.9 };
+const PHONK = [{ id: 'aura', bpm: 120, drop: 48 }, { id: 'aura2', bpm: 100, drop: 12.4 }, { id: 'aura3', bpm: 100, drop: 0 }];
+const url = (n) => new URL(`../audio/${n}.mp3`, import.meta.url).href;
+
+let ac = null, out = null, on = true, want = null, cur = null, quiet = false;
+const bufs = new Map(), songs = new Map(), own = [];
 export function unlock() {
-  if (!ac) { ac = new AudioContext(); out = ac.createGain(); out.gain.value = on ? 0.5 : 0; out.connect(ac.destination); }
-  if (ac.state === 'suspended') ac.resume();
-  prepare();
+  if (!ac) {
+    ac = new AudioContext(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(ac.destination);
+    for (const n of Object.keys(FX)) fetch(url(n)).then((r) => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then((b) => ac.decodeAudioData(b)).then((b) => bufs.set(n, b)).catch((e) => console.warn('звук', n, e));
+    (async () => { for (const n of ['lobby', 'battle', 'draw', 'kitchen', 'bomb', 'grandpa', 'score', 'final', ...PHONK.map((p) => p.id)]) await song(n); })();
+    for (const o of own) decode(o);
+  }
+  if (ac.state === 'suspended' && !quiet) ac.resume();
+  ac.onstatechange = heard; heard();
+  if (want) bgm(want.id, want);
 }
-export function toggle() { on = !on; if (out) out.gain.value = on ? 0.5 : 0; return on; }
+// Браузер молчит до первого клика по экрану: говорим об этом вслух.
+let onHeard = () => {};
+function heard() { onHeard(ac.state === 'running' || quiet); }
+export const whenHeard = (f) => { onHeard = f; };
+export function toggle() { on = !on; if (out) out.gain.value = on ? 0.8 : 0; return on; }
 
-function tone(f, at, dur, { type = 'triangle', vol = 0.3, to = f } = {}) {
-  if (!ac || ac.state !== 'running') return;
-  const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.03);
+// ---------- Короткие звуки ----------
+const busy = new Map();
+function hit(buf, { vol = 1, rate = 1, at = 0, max = 9 } = {}) {
+  if (!ac || ac.state !== 'running' || !buf) return;
+  const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime + at; s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol;
+  if (buf.duration > max) g.gain.setTargetAtTime(0, t + max, 0.05); s.connect(g).connect(out); s.start(t); s.stop(t + Math.min(buf.duration, max + 0.3) / Math.min(1, rate) + 0.05);
 }
-let nb = null;
-function noise(at, dur, { vol = 0.4, f = 900, to = f } = {}) {
-  if (!ac || ac.state !== 'running') return;
-  if (!nb) { nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const t = ac.currentTime + at, s = ac.createBufferSource(), l = ac.createBiquadFilter(), g = ac.createGain();
-  s.buffer = nb; s.loop = true; l.type = 'lowpass'; l.frequency.setValueAtTime(f, t); l.frequency.exponentialRampToValueAtTime(Math.max(30, to), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(l).connect(g).connect(out); s.start(t); s.stop(t + dur);
+export function fx(n, o = {}) { // один и тот же звук не чаще шести раз в секунду
+  const now = performance.now(); if (!o.at && now - (busy.get(n) ?? -999) < 160) return; if (!o.at) busy.set(n, now); hit(bufs.get(n), { ...o, vol: (FX[n] ?? 1) * (o.vol ?? 1) });
 }
-// Голос: пила через две форманты гласной. Похож на человека, которому не повезло.
-function voice(at, dur, f0, f1, [a, b], { vol = 0.9, end } = {}) {
-  vol *= 2.2;
-  if (!ac || ac.state !== 'running') return;
-  const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.setValueAtTime(vol, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  [a, b].forEach((f, i) => { const q = ac.createBiquadFilter(), l = ac.createGain(); q.type = 'bandpass'; q.Q.value = 7; q.frequency.setValueAtTime(f, t); if (end) q.frequency.exponentialRampToValueAtTime(end[i], t + dur); l.gain.value = i ? 0.6 : 1.4; o.connect(q).connect(l).connect(g); });
-  g.connect(out); o.start(t); o.stop(t + dur + 0.03);
-}
-// Мемные звуки, все свои. Их же жмут с телефонов.
-const MEME = {
-  oof: () => { voice(0, 0.24, 300, 170, [520, 950], { end: [330, 700] }); noise(0.17, 0.1, { vol: 0.12, f: 3500, to: 900 }); },
-  boom: () => { tone(95, 0, 1.6, { type: 'sine', to: 34, vol: 1 }); tone(190, 0, 0.35, { to: 50, vol: 0.5 }); noise(0, 0.9, { vol: 0.35, f: 420, to: 60 }); },
-  horn: () => { for (const at of [0, 0.16, 0.32, 0.48]) for (const f of [466, 470, 589]) tone(f, at, at > 0.4 ? 0.7 : 0.13, { type: 'sawtooth', vol: 0.3, to: f * 0.97 }); },
-  sad: () => { [[311, 0.3], [294, 0.3], [277, 0.3], [262, 1.1]].forEach(([f, d], i) => { for (let q = 0; q < (i === 3 ? 5 : 1); q++) tone(f * (q % 2 ? 0.97 : 1), i * 0.33 + q * 0.2, i === 3 ? 0.24 : d, { type: 'sawtooth', vol: 0.45, to: f * 0.95 }); }); },
-  honk: () => { voice(0, 0.17, 420, 330, [900, 1700], { vol: 1 }); voice(0.22, 0.26, 440, 300, [900, 1600], { vol: 1 }); },
-  bruh: () => { noise(0, 0.05, { vol: 0.2, f: 300 }); voice(0.03, 0.55, 125, 78, [620, 1150], { vol: 1.2, end: [480, 1000] }); },
-};
-export const SFX = Object.keys(MEME);
-export const sfx = (n) => { if (Object.hasOwn(MEME, n)) MEME[n](); };
+// Свои мемные звуки компании: файлы остаются в браузере телевизора.
+const decode = (o) => ac.decodeAudioData(o.data.slice(0)).then((b) => { const d = b.getChannelData(0); let m = 0.05; for (let i = 0; i < d.length; i += 4) m = Math.max(m, Math.abs(d[i])); o.vol = 0.7 / m; o.buf = b; });
+export async function setOwn(list) { own.length = 0; own.push(...list); if (ac) await Promise.all(own.map((o) => decode(o).catch((e) => console.warn('свой звук', o.name, e)))); }
+export const canPlay = (n) => Object.hasOwn(SAY, n) || !!own[Number(/^own:(\d)$/.exec(n)?.[1] ?? -1)];
+export const labelOf = (n) => SAY[n] ?? own[Number(n.slice(4))]?.name ?? '';
+export const sfx = (n) => { if (Object.hasOwn(SAY, n)) return fx(n, { max: 3 }); const o = own[Number(n.slice(4))]; if (o?.buf) hit(o.buf, { vol: o.vol, max: 5 }); };
 
-// «Джингл беллс», народная мелодия: нота, длина в долях.
-const E5 = 659, G5 = 784, C5 = 523, D5 = 587, F5 = 698;
-const JINGLE = [[E5, 1], [E5, 1], [E5, 2], [E5, 1], [E5, 1], [E5, 2], [E5, 1], [G5, 1], [C5, 1.5], [D5, 0.5], [E5, 4], [F5, 1], [F5, 1], [F5, 1.5], [F5, 0.5], [F5, 1], [E5, 1], [E5, 1], [E5, 0.5], [E5, 0.5], [G5, 1], [G5, 1], [F5, 1], [D5, 1], [C5, 4]];
-function jingle(n = JINGLE.length, beat = 0.19) { let t = 0; for (const [f, d] of JINGLE.slice(0, n)) { tone(f, t, d * beat * 0.95, { vol: 0.22 }); tone(f / 2, t, d * beat * 0.7, { type: 'sine', vol: 0.18 }); noise(t, 0.05, { vol: 0.05, f: 9000 }); t += d * beat; } }
+// ---------- Песни ----------
+function song(id) {
+  if (!songs.has(id)) songs.set(id, fetch(url('song-' + id)).then((r) => { if (!r.ok) throw Error(r.status); return r.blob(); }).then(make).catch((e) => { songs.delete(id); console.warn('песня', id, e); return null; }));
+  return songs.get(id);
+}
+function make(blob) { const el = new Audio(URL.createObjectURL(blob)), g = ac.createGain(); el.loop = true; g.gain.value = 0; ac.createMediaElementSource(el).connect(g).connect(out); return { el, g }; }
+const level = (v, sec = 0.15) => { if (!cur) return; const n = ac.currentTime; cur.g.gain.cancelScheduledValues(n); cur.g.gain.setTargetAtTime(v, n, sec); };
+// Включить песню; та же самая просто продолжается.
+export async function bgm(id, { vol = 0.5, rate = 1, restart = false } = {}) {
+  want = { id, vol, rate, restart }; if (!ac) return;
+  const s = id === 'aura' && track ? track : await song(id === 'aura' ? phonk().id : id); if (want?.id !== id || !s) return;
+  if (cur !== s) { fade(cur); cur = s; s.el.currentTime = 0; } else if (restart) s.el.currentTime = 0;
+  want.restart = false; s.el.playbackRate = rate; if (!quiet) s.el.play().catch(() => {}); level(vol);
+}
+function fade(s) { if (!s) return; s.g.gain.cancelScheduledValues(ac.currentTime); s.g.gain.setTargetAtTime(0, ac.currentTime, 0.12); setTimeout(() => { if (cur !== s) s.el.pause(); }, 600); }
+export const stopMusic = () => { want = null; const s = cur; cur = null; fade(s); };
+export const mute = (q) => level(q ? 0 : want?.vol ?? 0.5, 0.02); // дед проснулся: музыка обрывается
+export const hush = (q) => { quiet = q; if (!ac) return; if (q) { ac.suspend(); cur?.el.pause(); } else { ac.resume(); cur?.el.play().catch(() => {}); } };
 
-let track = null, dropAt = 0, cur = null;
-// Свои биты идут колодой: пока не сыграли все, повтора нет. Следующий считается заранее в отдельном потоке.
-let song = -1, coming = null, mine = false;
-const store = (v) => { try { if (v) localStorage.setItem('goryim-songs', JSON.stringify(v)); else return JSON.parse(localStorage.getItem('goryim-songs')); } catch { return null; } };
+// Фонк для ауры идёт колодой: пока не сыграли все, повтора нет.
 export function draw(deck, last, count, rng = Math.random) {
   let d = Array.isArray(deck) ? deck.filter((n) => Number.isInteger(n) && n >= 0 && n < count) : [];
   if (!d.length) { d = [...Array(count).keys()]; for (let i = count - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } if (d[0] === last) d.push(d.shift()); }
   return [d[0], d.slice(1)];
 }
-function prepare() {
-  if (coming || mine || !ac) return;
-  const was = store() ?? {}, [n, deck] = draw(was.deck, was.last, SONGS.length); coming = { n, deck, data: null };
-  const me = coming; try { const w = new Worker(new URL('./beat-worker.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => { me.data = e.data; w.terminate(); }; w.onerror = () => w.terminate(); w.postMessage([n, ac.sampleRate]); } catch { /* посчитаем на месте */ }
-}
-// Новая партия в ауру — новый бит.
-export function nextSong() {
-  if (mine || !ac) return; prepare(); const { n, deck, data } = coming, d = data ?? render(n, ac.sampleRate);
-  stopMusic(); track = ac.createBuffer(1, d.length, ac.sampleRate); track.copyToChannel(d, 0); dropAt = introOf(n); song = n; coming = null; store({ deck, last: n }); setTimeout(prepare, 3000);
-}
-function ready() { if (!track) nextSong(); }
-export const beatLen = () => (mine || song < 0 ? 0.36 : beatOf(song));
-export function stopMusic() { cur?.stop(); cur = null; }
-export const hush = (q) => { if (ac) q ? ac.suspend() : ac.resume(); };
-function music(from, vol, sec) {
-  stopMusic(); const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime; s.buffer = track; s.loop = true; if (from && !mine) { s.loopStart = from; s.loopEnd = track.duration; }
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.04); s.connect(g).connect(out); s.start(t, from % track.duration);
-  cur = { end: t + sec, stop() { const n = ac.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.04); s.stop(n + 0.25); } };
-}
+let deck = null, beatNo = 0, track = null, trackDrop = 0;
+const phonk = () => PHONK[beatNo];
+export const nextSong = () => { [beatNo, deck] = draw(deck, beatNo, PHONK.length); };
+export const beatLen = () => (track ? 0.36 : 60 / phonk().bpm);
 // Дроп: место, где громкость прыгает сильнее всего.
 export function findDrop(d, rate) {
   const w = Math.floor(rate / 4), e = []; for (let i = 0; i + w <= d.length; i += w) { let q = 0; for (let j = 0; j < w; j += 8) q += d[i + j] ** 2; e.push(Math.sqrt(q / (w / 8))); }
@@ -87,24 +77,17 @@ export function findDrop(d, rate) {
   return at / 4;
 }
 export async function setTrack(buf) {
-  stopMusic(); if (!buf) { track = null; mine = false; prepare(); return 0; }
-  const made = !ac; if (made) unlock(); track = await ac.decodeAudioData(buf); mine = true; dropAt = findDrop(track.getChannelData(0), track.sampleRate); return dropAt;
+  if (cur && cur === track) stopMusic(); track = null; if (!buf) return 0;
+  if (!ac) unlock(); const a = await ac.decodeAudioData(buf.slice(0)); trackDrop = findDrop(a.getChannelData(0), a.sampleRate); track = make(new Blob([buf])); return trackDrop;
 }
+
+const any = (...l) => l[Math.floor(Math.random() * l.length)];
 export const play = {
-  song: () => nextSong(),
-  beat: () => { if (!ac || ac.state !== 'running' || (cur && ac.currentTime < cur.end)) return; ready(); music(0, 0.3, 1e6); },
-  // Громкий кусок под эдит или дуэль: свой трек с дропа, иначе свой бит.
-  drop: (sec) => { if (!ac) return; if (ac.state === 'running') { ready(); music(dropAt, 0.95, sec); } }, pose: (c) => tone(520 * 1.12 ** c, 0, 0.12, { vol: 0.22 }), cringe: () => tone(240, 0, 0.3, { to: 90, vol: 0.25, type: 'sawtooth' }), rank: () => [392, 523, 659].forEach((f, i) => tone(f, i * 0.07, 0.2)),
-  adam: () => { [262, 330, 392, 523].forEach((f, i) => { voice(i * 0.25, 3.4 - i * 0.25, f, f, [750, 1200], { vol: 0.28 }); tone(f * 2, i * 0.25, 2.6, { type: 'sine', vol: 0.1 }); }); },
-  join: () => { tone(523, 0, 0.12); tone(784, 0.1, 0.2); },
-  start: () => jingle(11), win: () => jingle(),
-  intro: () => { tone(392, 0, 0.15); tone(523, 0.13, 0.15); tone(659, 0.26, 0.3); },
-  score: () => [523, 587, 659, 784].forEach((f, i) => tone(f, i * 0.09, 0.18)),
-  tick: () => tone(1100, 0, 0.05, { type: 'square', vol: 0.09 }), go: () => tone(880, 0, 0.35, { type: 'square', vol: 0.16 }),
-  throw: () => noise(0, 0.16, { vol: 0.15, f: 3000, to: 500 }), hit: () => { noise(0, 0.12, { vol: 0.35, f: 1400, to: 300 }); tone(180, 0, 0.12, { to: 70, vol: 0.4 }); },
-  splash: () => { MEME.oof(); noise(0, 0.6, { vol: 0.5, f: 2500, to: 200 }); tone(500, 0, 0.35, { to: 90, vol: 0.25 }); },
-  boom: () => { noise(0, 1.1, { vol: 1, f: 1800, to: 60 }); tone(120, 0, 0.8, { to: 30, vol: 0.7, type: 'sawtooth' }); },
-  toss: () => tone(350, 0, 0.18, { to: 800, vol: 0.25 }), ok: () => { tone(740, 0, 0.08); tone(1100, 0.07, 0.14); }, bad: () => tone(160, 0, 0.25, { type: 'sawtooth', to: 110, vol: 0.18 }),
-  snore: () => noise(0, 1.1, { vol: 0.13, f: 180, to: 420 }), stir: () => tone(110, 0, 0.35, { type: 'sawtooth', to: 170, vol: 0.2 }), wake: () => { tone(200, 0, 0.5, { type: 'sawtooth', to: 420, vol: 0.4 }); tone(207, 0, 0.5, { type: 'square', to: 430, vol: 0.2 }); },
-  line: () => tone(620, 0, 0.07, { vol: 0.15 }), reveal: () => { for (let i = 0; i < 14; i++) noise(i * 0.07, 0.06, { vol: 0.2, f: 700 }); tone(523, 1.05, 0.6, { vol: 0.4 }); tone(659, 1.05, 0.6, { vol: 0.3 }); },
+  // Громкий кусок с дропа под эдит или дуэль, потом музыка снова тише.
+  drop: (sec) => { if (!ac || !cur || want?.id !== 'aura') return; cur.el.currentTime = cur === track ? trackDrop : phonk().drop; level(1, 0.03); cur.g.gain.setTargetAtTime(want.vol, ac.currentTime + sec, 0.25); },
+  pose: (c) => fx('coin', { rate: 1 + c * 0.09 }), cringe: () => fx('fart', { vol: 0.6 }), rank: () => fx('levelup'), adam: () => fx('angel'), side: () => fx('boing', { vol: 0.7 }),
+  join: () => fx('doorbell'), start: () => fx('airhorn'), win: () => fx('yay'), intro: () => fx('drumroll', { max: 1.6 }), score: () => fx('badumtss'),
+  tick: () => fx('tick', { max: 0.12 }), go: () => fx('airhorn', { max: 0.5, vol: 0.7 }), throw: () => fx('throw'), hit: () => { fx('snow'); fx(any('slap', 'punch'), { vol: 0.8 }); },
+  splash: () => { fx('splash'); fx(any('oof', 'oof', 'wilhelm', 'goat')); }, boom: () => { fx('explosion'); fx('boom', { at: 0.05 }); }, toss: () => fx('throw', { vol: 1.6 }), ok: () => fx('correct'), bad: () => fx('wrong'),
+  snore: () => fx('snore', { max: 2.2 }), stir: () => fx('yawn'), wake: () => { fx('scratch'); fx('boom', { at: 0.12 }); }, catch: () => fx('crunch'), gold: () => fx('levelup'), pipe: () => fx('pipe'), sock: () => fx('cat'), power: () => fx('boing'), right: () => fx('correct'), wrong: () => fx('wrong'), laugh: () => fx('laugh', { max: 3.5 }), sad: () => fx(any('crickets', 'trombone')), wow: () => fx('wow'),
 };

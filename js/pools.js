@@ -4,7 +4,7 @@ import { pick } from './util.js';
 export class Pools {
   constructor(base, saved) {
     this.base = base;
-    this.own = saved?.own ?? { words: [], commands: [], topics: [] };
+    this.own = saved?.own ?? { words: [], topics: [] };
     this.used = new Set(saved?.used ?? []);
   }
   dump() { return { own: this.own, used: [...this.used] }; }
@@ -37,20 +37,4 @@ export class Pools {
   // Случайная карточка без отметки «использована».
   peek(kind, rng) { return pick([...this.own[kind], ...this.base[kind]], rng); }
 
-  // Для кухни нужно много карточек сразу: все свои и добор готовыми.
-  many(kind, n, rng, maxOwn = Math.ceil(n / 2)) {
-    const seen = new Set();
-    const out = [];
-    const take = (src, limit) => {
-      const l = [...src];
-      while (l.length && out.length < limit) {
-        const c = l.splice(Math.floor(rng() * l.length), 1)[0];
-        const k = c.text.toLowerCase();
-        if (!seen.has(k)) { seen.add(k); out.push(c.text); }
-      }
-    };
-    take(this.own[kind], maxOwn);
-    take(this.base[kind], n);
-    return out;
-  }
 }

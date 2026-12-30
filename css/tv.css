@@ -28,3 +28,7 @@ button:focus-visible{outline:.25cqw solid #FAC775;outline-offset:.2cqw}
 #track{border:.2cqw solid #1C1230;border-radius:99px;padding:.6cqw 1.4cqw;margin-top:.8cqw;background:#FF6FB0;color:#1C1230;font-weight:800;font-size:1.25cqw}
 #lobby{display:flow-root}#games{gap:.55cqw .7cqw}#track{position:absolute;right:0;top:8.4cqw;margin:0;font-size:1.15cqw}
 #games{font-size:1.05cqw}#games button{padding:.55cqw 1.1cqw}
+#own,#size{border:.2cqw solid #1C1230;border-radius:99px;padding:.5cqw 1.1cqw;margin:.55cqw .7cqw 0 0;background:#8FD3FF;color:#1C1230;font-weight:800;font-size:1.05cqw}#size{background:#FFC83D}
+#credit{position:absolute;right:3.6%;top:62%;width:23%;margin:0;text-align:center;font-size:.8cqw;font-weight:700;text-shadow:0 .1cqw .2cqw #000}#credit[hidden]{display:none}
+#loud{position:absolute;left:50%;top:.6cqw;translate:-50% 0;z-index:5;background:#FF3B5C;color:#fff;border:.3cqw solid #1C1230;border-radius:99px;font-weight:800;font-size:1.5cqw;padding:.5cqw 1.8cqw;animation:go 1s infinite alternate ease-in-out}#loud[hidden]{display:none}
+#hint{display:none}#size{margin:0 0 .8cqw;font-size:1.3cqw;padding:.6cqw 1.4cqw}#hint:not(.ok){display:block;margin-bottom:.6cqw}

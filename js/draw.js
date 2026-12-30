@@ -4,17 +4,18 @@ export const INKS = ['#2C2C2C', '#E24B4A', '#378ADD', '#1D9E75', '#BA7517', '#FF
 export const SKIN = '#FFD0B0', INK = '#1C1230';
 const TAU = Math.PI * 2;
 
-export function strokes(ctx, list, x, y, size, width, color) {
+// Лист может быть не квадратным: tall — его высота.
+export function strokes(ctx, list, x, y, size, width, color, tall = size) {
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const s of list) {
     ctx.strokeStyle = ctx.fillStyle = color ? color(s) : INKS[s.c] ?? INKS[0];
     ctx.lineWidth = width;
-    const k = size / 1000, p = s.p;
+    const X = (i) => x + (s.p[i] * size) / 1000, Y = (i) => y + (s.p[i] * tall) / 1000, n = s.p.length;
     ctx.beginPath();
-    if (p.length <= 2) { ctx.arc(x + p[0] * k, y + p[1] * k, width / 2, 0, TAU); ctx.fill(); continue; }
-    ctx.moveTo(x + p[0] * k, y + p[1] * k);
-    for (let i = 2; i < p.length - 2; i += 2) ctx.quadraticCurveTo(x + p[i] * k, y + p[i + 1] * k, x + ((p[i] + p[i + 2]) / 2) * k, y + ((p[i + 1] + p[i + 3]) / 2) * k);
-    ctx.lineTo(x + p.at(-2) * k, y + p.at(-1) * k);
+    if (n <= 2) { ctx.arc(X(0), Y(1), width / 2, 0, TAU); ctx.fill(); continue; }
+    ctx.moveTo(X(0), Y(1));
+    for (let i = 2; i < n - 2; i += 2) ctx.quadraticCurveTo(X(i), Y(i + 1), (X(i) + X(i + 2)) / 2, (Y(i + 1) + Y(i + 3)) / 2);
+    ctx.lineTo(X(n - 2), Y(n - 1));
     ctx.stroke();
   }
 }

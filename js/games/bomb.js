@@ -8,7 +8,7 @@ const AWAY_MS = 1500;
 export function create({ players, rng, cards }) {
   const g = {
     id: 'bomb', players, done: false, events: [], online: {}, booms: {},
-    rounds: players.length <= 4 ? 4 : 5, round: 0, phase: 'topic', left: 5000,
+    rounds: 8, round: 0, phase: 'topic', left: 6500,
     holder: pick(players, rng), held: 0, last: null, topic: null,
   };
   for (const p of players) { g.online[p] = true; g.booms[p] = 0; }
@@ -16,7 +16,7 @@ export function create({ players, rng, cards }) {
   function newRound() {
     g.round++;
     g.topic = cards.draw('topics', rng);
-    g.phase = 'topic'; g.left = 5000; g.last = null; g.held = 0;
+    g.rich = g.round > g.rounds - 2 ? 2 : 1; g.phase = 'topic'; g.left = 6500; g.last = null; g.held = 0;
     g.events.push({ k: 'topic' });
   }
   function give(p) { g.holder = p; g.held = 0; }
@@ -56,11 +56,11 @@ export function create({ players, rng, cards }) {
     }
     if (g.left > 0) return;
     if (g.phase === 'topic') {
-      g.phase = 'live'; g.left = g.fuse = range(rng, 11000, 26000); g.held = 0;
+      g.phase = 'live'; g.left = g.fuse = range(rng, 14000, 34000); g.held = 0;
       g.events.push({ k: 'live' });
     } else if (g.phase === 'live') {
-      g.booms[g.holder]++;
-      g.phase = 'boom'; g.left = 4000;
+      g.booms[g.holder] += g.rich;
+      g.phase = 'boom'; g.left = 4500;
       g.events.push({ k: 'boom', p: g.holder });
     } else if (g.round >= g.rounds) g.done = true;
     else newRound();
@@ -70,7 +70,7 @@ export function create({ players, rng, cards }) {
 
   const order = shuffle(players, rng);
   g.view = (p) => ({
-    screen: 'bomb', key: 'b' + g.round, topic: g.topic.text, by: g.topic.name ?? null,
+    screen: 'bomb', key: 'b' + g.round, topic: g.topic.text, by: g.topic.name ?? null, rich: g.rich,
     phase: g.phase, mine: g.holder === p, holder: g.holder,
     targets: order.filter((x) => x !== p && g.online[x]),
     canObject: g.phase === 'live' && !!g.last && jury().includes(p) && !g.last.no.includes(p),
