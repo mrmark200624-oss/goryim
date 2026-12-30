@@ -1,0 +1,41 @@
+// Боты играют за телефоны стенда через настоящие кнопки. Запуск: table.html?bots=1
+const NAMES = ['Саня', 'Ленка Гроза Льда', 'Дима', 'Оля', 'Холодец', 'Гусь'];
+const ev = (w, el, type, x, y) => el.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, clientX: x, clientY: y, isPrimary: true }));
+const mid = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+const press = (w, el) => { if (!el) return; const [x, y] = mid(el); ev(w, el, 'pointerdown', x, y); ev(w, el, 'pointerup', x, y); };
+const line = (w, cv, pts) => { const r = cv.getBoundingClientRect(), q = ([a, b]) => [r.left + a * r.width, r.top + b * r.height]; ev(w, cv, 'pointerdown', ...q(pts[0])); for (const p of pts.slice(1)) ev(w, cv, 'pointermove', ...q(p)); ev(w, cv, 'pointerup', ...q(pts.at(-1))); };
+const arc = (cx, cy, r, a, b, n = 14) => Array.from({ length: n }, (_, i) => { const t = a + ((b - a) * i) / (n - 1); return [cx + Math.cos(t) * r, cy + Math.sin(t) * r]; });
+export const muted = new Set();
+
+export function bot(frame, i, tvw) {
+  let hold = false;
+  setInterval(() => {
+    if (muted.has(i)) return;
+    const w = frame.contentWindow, d = w?.document, app = tvw()?.__app;
+    if (!d?.body || !app) return;
+    const $ = (s) => d.querySelector(s), all = (s) => [...d.querySelectorAll(s)], rnd = Math.random, g = app.game;
+    if ($('.face')) {
+      const form = all('input'); if (form[0].dataset.done) return; form[0].dataset.done = 1;
+      form[0].value = NAMES[i]; form.slice(1).forEach((x, j) => { if (j < 3) x.closest('.row').querySelector('.dice').click(); });
+      const f = $('.face');
+      line(w, f, arc(0.33, 0.42, 0.07 + i * 0.01, 0, 6.3)); line(w, f, arc(0.67, 0.42, 0.09 - i * 0.01, 0, 6.3)); line(w, f, i % 2 ? arc(0.5, 0.6, 0.18, 0.3, 2.8) : arc(0.5, 0.85, 0.18, 3.5, 5.9)); line(w, f, [[0.5, 0.45], [0.45 - i * 0.02, 0.6], [0.52, 0.6]]);
+      setTimeout(() => all('.btn.hot')[0]?.click(), 800); return;
+    }
+    const h = $('.hold');
+    if (h) { const want = g?.phase === 'awake' ? (hold && rnd() < 0.75) : g?.phase === 'sleep' || g?.phase === 'stir'; if (want !== hold && rnd() < 0.5) { hold = want; ev(w, h, want ? 'pointerdown' : 'pointerup', ...mid(h)); } return; }
+    hold = false;
+    const joy = $('.joy');
+    if (joy && g?.f) {
+      const f = g.f[app.players[i]?.id]; if (!f) return;
+      const [x, y] = mid(joy), r = Math.hypot(f.x, f.y), t = rnd() * 6.3;
+      if (rnd() < 0.3) { ev(w, joy, 'pointerup', x, y); ev(w, joy, 'pointerdown', x, y); }
+      ev(w, joy, 'pointermove', x + (r > g.R * 0.6 ? -f.x / r : Math.cos(t)) * 50, y + (r > g.R * 0.6 ? -f.y / r : Math.sin(t)) * 50);
+      if (rnd() < 0.3) press(w, $(rnd() < 0.5 ? '.act.ball' : '.act:not(.ball)')); return;
+    }
+    const pap = $('.paper');
+    if (pap) { if (rnd() < 0.06) line(w, pap, arc(0.25 + rnd() * 0.5, 0.25 + rnd() * 0.5, 0.1 + rnd() * 0.15, rnd() * 6, 7 + rnd() * 3, 20)); return; }
+    if ($('.keys') && g?.order) { const want = g.players.map((p) => g.order[p]?.text), b = all('.keys .btn').find((x) => want.includes(x.textContent)); if (b && rnd() < 0.07) press(w, b); else if (rnd() < 0.004) press(w, $('.keys .btn')); return; }
+    const who = all('.who'); if (who.length && rnd() < (g?.id === 'bomb' ? 0.08 : 0.04)) { press(w, who[Math.floor(rnd() * who.length)]); return; }
+    if (g?.phase === 'guess' && rnd() < 0.03) press(w, all('.list .btn')[Math.floor(rnd() * 6)]);
+  }, 100);
+}

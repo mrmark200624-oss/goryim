@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Горим, гости едут! Общий экран</title>
+<link rel="icon" href="css/icon.svg">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tv.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv" width="1920" height="1080" role="img" aria-label="Общий экран игры"></canvas>
+  <div id="lobby">
+    <p id="hint" role="status"></p>
+    <div id="games"></div>
+    <button id="start" type="button" hidden>Начать</button>
+  </div>
+  <div id="net" role="status">Открываю комнату…</div>
+  <div id="bar">
+    <button id="b-full" type="button">Во весь экран</button>
+    <button id="b-sound" type="button">Звук: есть</button>
+    <button id="b-pause" type="button">Пауза</button>
+    <button id="b-skip" type="button">Пропустить игру</button>
+    <button id="b-new" type="button">Новый вечер</button>
+  </div>
+</div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/tv.js"></script>
+</body>
+</html>

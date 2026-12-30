@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Стенд: телевизор и телефоны</title>
+<style>body{margin:0;background:#333;display:flex;flex-wrap:wrap;gap:8px;padding:8px}iframe{border:0;background:#000}#tv{width:960px;height:540px}.ph{width:375px;height:640px}</style>
+<script>
+const q = new URLSearchParams(location.search), n = +(q.get('n') || 3), net = q.get('net') ? '&net=' + q.get('net') : '', r = q.get('r') || 'TESTA';
+document.write(`<iframe id="tv" src="../tv.html?r=${r}${net}&speed=${q.get('speed') || 1}"></iframe>`);
+for (let i = 1; i <= n; i++) document.write(`<iframe class="ph" id="p${i}" src="../index.html?r=${r}&p=${i}${net}"></iframe>`);
+</script>
+<script type="module">
+import { bot, muted } from './bots.js';
+window.muted = muted;
+if (q.get('bots')) for (let i = 0; i < n; i++) bot(document.getElementById('p' + (i + 1)), i, () => document.getElementById('tv').contentWindow);
+window.app = () => document.getElementById('tv').contentWindow.__app;
+</script>
