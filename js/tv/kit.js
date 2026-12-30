@@ -43,7 +43,7 @@ export function kit(ctx) {
     const size = o.size ?? 38, mw = o.w ?? 520;
     ctx.font = `800 ${size}px ${RUB}`;
     const tw = ctx.measureText(s).width, w = Math.min(mw, tw) + 60, h = tw > mw ? size * 3 : size * 1.9;
-    const m = ctx.getTransform(), bx = Math.max((20 - m.e) / m.a, Math.min((W - 20 - m.e) / m.a - w, x - w / 2)), by = y - h, c = o.bg ?? '#fff';
+    const m = ctx.getTransform(), q = ctx.canvas.width / W, bx = Math.max((20 * q - m.e) / m.a, Math.min(((W - 20) * q - m.e) / m.a - w, x - w / 2)), by = y - h, c = o.bg ?? '#fff';
     b.r(bx, by, w, h, 24, c, 6);
     if (o.tail !== false) { b.p(`M${x - 20} ${y - 3} L${x} ${y + 30} L${x + 20} ${y - 3}`, c, 6); ctx.fillStyle = c; ctx.fillRect(x - 22, y - 10, 44, 8); }
     k.text(s, bx + w / 2, by + h / 2, size, o.c ?? INK, { w: mw, lines: 2, align: 'center', bold: 1, middle: 1 });

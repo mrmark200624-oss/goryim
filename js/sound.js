@@ -24,6 +24,7 @@ function noise(at, dur, { vol = 0.4, f = 900, to = f } = {}) {
 }
 // Голос: пила через две форманты гласной. Похож на человека, которому не повезло.
 function voice(at, dur, f0, f1, [a, b], { vol = 0.9, end } = {}) {
+  vol *= 2.2;
   if (!ac || ac.state !== 'running') return;
   const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
   o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
@@ -35,8 +36,8 @@ function voice(at, dur, f0, f1, [a, b], { vol = 0.9, end } = {}) {
 const MEME = {
   oof: () => { voice(0, 0.24, 300, 170, [520, 950], { end: [330, 700] }); noise(0.17, 0.1, { vol: 0.12, f: 3500, to: 900 }); },
   boom: () => { tone(95, 0, 1.6, { type: 'sine', to: 34, vol: 1 }); tone(190, 0, 0.35, { to: 50, vol: 0.5 }); noise(0, 0.9, { vol: 0.35, f: 420, to: 60 }); },
-  horn: () => { for (const at of [0, 0.16, 0.32, 0.48]) for (const f of [466, 470, 589]) tone(f, at, at > 0.4 ? 0.7 : 0.13, { type: 'sawtooth', vol: 0.13, to: f * 0.97 }); },
-  sad: () => { [[311, 0.3], [294, 0.3], [277, 0.3], [262, 1.1]].forEach(([f, d], i) => { for (let q = 0; q < (i === 3 ? 5 : 1); q++) tone(f * (q % 2 ? 0.97 : 1), i * 0.33 + q * 0.2, i === 3 ? 0.24 : d, { type: 'sawtooth', vol: 0.2, to: f * 0.95 }); }); },
+  horn: () => { for (const at of [0, 0.16, 0.32, 0.48]) for (const f of [466, 470, 589]) tone(f, at, at > 0.4 ? 0.7 : 0.13, { type: 'sawtooth', vol: 0.3, to: f * 0.97 }); },
+  sad: () => { [[311, 0.3], [294, 0.3], [277, 0.3], [262, 1.1]].forEach(([f, d], i) => { for (let q = 0; q < (i === 3 ? 5 : 1); q++) tone(f * (q % 2 ? 0.97 : 1), i * 0.33 + q * 0.2, i === 3 ? 0.24 : d, { type: 'sawtooth', vol: 0.45, to: f * 0.95 }); }); },
   honk: () => { voice(0, 0.17, 420, 330, [900, 1700], { vol: 1 }); voice(0.22, 0.26, 440, 300, [900, 1600], { vol: 1 }); },
   bruh: () => { noise(0, 0.05, { vol: 0.2, f: 300 }); voice(0.03, 0.55, 125, 78, [620, 1150], { vol: 1.2, end: [480, 1000] }); },
 };

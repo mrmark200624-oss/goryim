@@ -24,10 +24,10 @@ const newRoom = () => Array.from({ length: 5 }, () => pick([...'ABCDEFGHKLMNPRST
 const app = {
   room: /^[A-Z]{5}$/.test(params.get('r') ?? '') ? params.get('r') : saved.room ?? newRoom(),
   players: (saved.players ?? []).map((p) => ({ ...p, online: false })),
-  off: saved.off ?? [], match: saved.match ?? null, pools: new Pools(BASE, saved.pools),
+  off: saved.off ?? [], match: Date.now() - (saved.at ?? 0) < 7.2e6 ? saved.match ?? null : null, pools: new Pools(BASE, saved.pools),
   phase: 'lobby', left: 0, game: null, scene: {}, paused: false, played: saved.played ?? 0, emote: {},
 };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ room: app.room, players: app.players, off: app.off, match: app.match, pools: app.pools.dump(), played: app.played })); } catch { /* память браузера закрыта: играем без сохранения */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), room: app.room, players: app.players, off: app.off, match: app.match, pools: app.pools.dump(), played: app.played })); } catch { /* память браузера закрыта: играем без сохранения */ } };
 const P = (id) => app.players.find((p) => p.id === id) ?? { id, name: 'гость', color: '#888', face: [], fit: cleanFit(), taunt: 'Эй!' };
 const online = () => app.players.filter((p) => p.online);
 const leader = () => online()[0]?.id ?? null;
@@ -276,7 +276,15 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 let prev = performance.now();
 setInterval(() => { const now = performance.now(); let dt = Math.min(1500, now - prev) * speed; prev = now; for (; dt > 0; dt -= 50) tick(Math.min(50, dt)); }, 25);
 let f0 = performance.now();
+// Слабый ноутбук: если картинка дёргается, рисуем в 720p.
+let slow = 0, seen = 0;
+function quality(ms) {
+  if (document.hidden || ms > 400 || $('cv').width < W) { slow = seen = 0; return; }
+  seen++; if (ms > 42) slow++;
+  if (seen >= 150) { if (slow > 75) { $('cv').width = 1280; $('cv').height = 720; } slow = seen = 0; }
+}
 (function frame(now) {
+  quality(now - f0); const z = $('cv').width / W; ctx.setTransform(z, 0, 0, z, 0, 0);
   k.t += Math.min(0.1, Math.max(0, (now - f0) / 1000)); f0 = now;
   try { draw[app.phase](); memes.draw(); } catch (e) { console.error('кадр', app.phase, e); }
   if (app.paused) { k.rect(0, 0, W, H, 0, '#000a'); k.text('Пауза', W / 2, H / 2, 200, '#fff', { align: 'center', middle: 1, dela: 1 }); }
