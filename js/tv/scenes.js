@@ -1,9 +1,10 @@
 // Картинка каждой игры. s — память сцены между кадрами, P(id) — игрок.
 import { W, H, TAU, ease, pop } from './kit.js';
 import { strokes, INK } from '../draw.js';
-import { play } from '../sound.js';
+import { play, beatLen } from '../sound.js';
+import { GOAL, RANKS, rankOf } from '../games/aura.js';
 
-export const BG = { battle: ['#1C5FB8', '#0B2C6B'], impostor: ['#5A46C8', '#2A1F78'], kitchen: ['#B23A1E', '#5E1A12'], bomb: ['#123B66', '#0B1D3E'], grandpa: ['#5B3A8C', '#2B1B55'] };
+export const BG = { battle: ['#1C5FB8', '#0B2C6B'], impostor: ['#5A46C8', '#2A1F78'], kitchen: ['#B23A1E', '#5E1A12'], bomb: ['#123B66', '#0B1D3E'], grandpa: ['#5B3A8C', '#2B1B55'], aura: ['#6A1FB0', '#1B0A3C'] };
 const cx = W / 2;
 const count = (k, g, y = 480) => {
   if (g.phase !== 'ready' || g.left > 3000) return;
@@ -240,11 +241,102 @@ const onGrandpa = (e, s, P, x) => {
   if (e.k === 'finish') { play.ok(); x.buzz(e.p, 80); if (x.game.finish.length === 1) x.meme('hero', e.p, { s: 0.7, y: 760, side: -1, dur: 2.6 }); }
 };
 
-export const SCENES = { battle: [battle, onBattle], impostor: [impostor, onImpostor], kitchen: [kitchen, onKitchen], bomb: [bomb, onBomb], grandpa: [grandpa, onGrandpa] };
+// ---------- Фарм ауры ----------
+const RC = ['#7D7A92', '#58B7FF', '#3DDC97', '#C6E84A', '#FF9F1C', '#FF3B6B', '#FFD94A'];
+const rowH = 146, rowY = (r) => 34 + (6 - r) * rowH; // строка тир-листа
+const ADAM = (pl) => ({ ...pl, fit: { ...pl.fit, suit: 11, hat: 14, item: 0 } });
+function auraBg(k) { // вознесение: античность и облака
+  const { b } = k;
+  k.grad(0, 0, W, H, '#3A1280', '#12062B'); k.glow(cx, 60, 1000, '#FFB3F2', 0.5);
+  for (let i = 0; i < 90; i++) k.circ((i * 193) % W, (i * 71) % 760, 1 + (i % 3), '#fff');
+  for (const x of [70, 1850]) { b.r(x - 62, 150, 124, 900, 4, '#D9CDF0', 8); for (let i = 0; i < 4; i++) b.p(`M${x - 38 + i * 25} 180 V1040`, null, 6, '#A795CC'); b.r(x - 86, 108, 172, 52, 8, '#EFE7FF', 8); b.c(x - 66, 134, 24, '#EFE7FF', 7); b.c(x + 66, 134, 24, '#EFE7FF', 7); }
+  for (let i = 0; i < 15; i++) b.c(i * 140 - 20, 1070 + (i % 3) * 14, 84, i % 2 ? '#5B3AA0' : '#4A2D8A', 0);
+}
+function tierBg(k) {
+  k.fill('#120A26');
+  RANKS.forEach(([, name], r) => {
+    const y = rowY(r), top = r === 6; k.rect(24, y, W - 48, rowH - 8, 10, top ? '#4A3A12' : r % 2 ? '#261B45' : '#2E2152', 6);
+    if (top) for (let i = 0; i < 26; i++) k.path(`M${380 + i * 62} ${y + rowH - 12} l40 ${-rowH + 16}`, null, '#FFD94A33', 14);
+    k.rect(24, y, 330, rowH - 8, 10, RC[r], 7); k.text(name, 189, y + rowH / 2 - 4, 62, INK, { align: 'center', middle: 1, dela: 1, w: 300 });
+  });
+}
+const cloud = (k, x, y, s) => k.at(x, y, s, 0, () => { for (const [a, q, r] of [[-90, 6, 44], [-34, -14, 58], [34, -10, 62], [94, 8, 42]]) k.circ(a, q, r, '#fff', 14); for (const [a, q, r] of [[-90, 6, 44], [-34, -14, 58], [34, -10, 62], [94, 8, 42]]) k.circ(a, q, r, '#fff'); });
+// Пламя ауры за спиной.
+function halo(k, x, y, h, v, c) {
+  if (v <= 0) return; const p = Math.min(1, v / GOAL); k.glow(x, y - h * 0.5, h * (0.7 + p * 0.9), c, 0.35 + p * 0.5);
+  for (let i = 0; i < 9; i++) { const a = -Math.PI * (0.08 + i * 0.105), l = h * (0.34 + p * 0.5) * (0.8 + 0.25 * Math.sin(k.t * 11 + i * 2.1)), X = x + Math.cos(a) * h * 0.24, Y = y - h * 0.42 + Math.sin(a) * h * 0.3; k.path(`M${(X - 16).toFixed(0)} ${Y.toFixed(0)} Q${(X + Math.cos(a) * l * 0.5).toFixed(0)} ${(Y - l * 0.3).toFixed(0)} ${(X + Math.cos(a) * l * 0.55).toFixed(0)} ${(Y + Math.sin(a) * l).toFixed(0)} Q${(X + 26).toFixed(0)} ${(Y - l * 0.3).toFixed(0)} ${(X + 16).toFixed(0)} ${Y.toFixed(0)}Z`, c + 'aa'); }
+}
+function aura(k, g, P, s) {
+  const { ctx, b } = k, n = g.players.length, d = g.duel;
+  if (g.phase === 'over') { k.still('aura', auraBg); return ascend(k, g, P); }
+  if (d) return duel(k, g, P, s);
+  k.still('tiers', tierBg);
+  if (g.phase === 'farm') play.beat();
+  k.crown(1810, rowY(6) + 112 + Math.sin(k.t * 3) * 4, 0.75);
+  const cw = 1330 / n; s.y ??= {};
+  g.players.forEach((p, i) => {
+    const pl = P(p), v = g.aura[p], r = rankOf(v), x = 400 + cw * (i + 0.5), a = s.act?.[p], live = a && k.t - a.t < 0.45, up = s.up?.[p] && k.t - s.up[p] < 0.7;
+    const lo = r ? RANKS[r][0] : 0, hi = RANKS[Math.min(6, r + 1)][0], part = r === 6 ? 1 : Math.max(0, (v - lo) / (hi - lo));
+    const to = rowY(r) + rowH - 14; s.y[p] = (s.y[p] ?? to) + (to - (s.y[p] ?? to)) * 0.13; const y = s.y[p], h = up ? 230 : 158;
+    ctx.globalAlpha = g.online[p] ? 1 : 0.4;
+    halo(k, x - 40, y, h, v, RC[r]);
+    k.santa(pl, x - 40, y, h, { arms: up || (live && a.q) ? 1 : 0.15, rot: live && a.q ? (i % 2 ? 0.16 : -0.16) : 0, bob: up ? 20 : live && a.q ? 14 : 0, squash: live && !a.q ? 0.18 : 0, dizzy: live && !a.q ? k.t : 0, cool: r >= 4 ? 1 : 0 });
+    ctx.globalAlpha = 1;
+    k.name(pl, x + 66, y - 98, 27, cw - 112); k.title(v, x + 62, y - 56, 40, v < 0 ? '#FF6B5E' : '#fff');
+    k.rect(x + 14, y - 26, 96, 14, 7, '#000', 4); k.rect(x + 14, y - 26, Math.max(8, 96 * part), 14, 7, RC[Math.min(6, r + 1)]);
+    for (let q = 0; q < 4; q++) k.circ(x + 24 + q * 25, y - 126, g.charge[p] >= 4 ? 8 + Math.abs(Math.sin(k.t * 7)) * 3 : 7, q < g.charge[p] ? '#FF3B4E' : '#ffffff44', 4);
+  });
+  s.fl = (s.fl ?? []).filter((f) => k.t - f.t < 0.9);
+  for (const f of s.fl) { const i = g.players.indexOf(f.p), u = (k.t - f.t) / 0.9; ctx.globalAlpha = 1 - u * u; k.title((f.d > 0 ? '+' : '−') + Math.abs(f.d), 400 + cw * (i + 0.5) - 40, (s.y[f.p] ?? 900) - 150 - u * 90, f.q === 2 ? 70 : 50, f.d > 0 ? '#3DDC97' : '#FF6B5E'); ctx.globalAlpha = 1; }
+  if (g.phase === 'farm') k.timer(g.left, 60000, 1840, 1000, 56); count(k, g, 560);
+}
+// Дуэль: две рожи крупно, между ними канат из ауры.
+function duel(k, g, P, s) {
+  const { ctx, b } = k, d = g.duel, A = P(d.a), B = P(d.b), done = g.phase === 'mogged', mash = g.phase === 'mash', u = g.phase === 'duel' ? ease((2000 - g.left) / 450) : 1;
+  const sum = d.n[d.a] + d.n[d.b] + 6, raw = done ? (d.win === d.a ? 0.8 : 0.2) : (d.n[d.a] + 3) / sum; s.cut = (s.cut ?? 0.5) + (raw - (s.cut ?? 0.5)) * 0.15; const X = W * s.cut;
+  const half = (pl, p, left) => {
+    ctx.save(); ctx.beginPath(); if (left) { ctx.moveTo(0, 0); ctx.lineTo(X + 110, 0); ctx.lineTo(X - 110, H); ctx.lineTo(0, H); } else { ctx.moveTo(X + 110, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(X - 110, H); } ctx.clip();
+    const lose = done && d.lose === p, x = (left ? X / 2 : (X + W) / 2) + (left ? -1 : 1) * 900 * (1 - u);
+    k.fill(lose ? '#3A3942' : pl.color); k.rays(x, 460, '#fff', 18, 0.22); if (lose) ctx.filter = 'grayscale(1)'; else halo(k, x, 1000, 760, 700, '#FFF3B0');
+    const h = lose ? 460 - Math.min(1, (2800 - g.left) / 600) * 190 : done ? 860 : 760;
+    k.santa(pl, x + (mash ? Math.sin(k.t * 50 + left) * 7 : 0), 990, h, { noShadow: 1, arms: done ? (lose ? 0 : 1) : 0.2, rot: mash ? (left ? 0.05 : -0.05) : 0, dizzy: lose ? k.t : 0, bob: done && !lose ? Math.sin(k.t * 9) * 26 : 0, cool: done && !lose ? (2800 - g.left) / 400 : 0 });
+    ctx.restore();
+  };
+  const kick = Math.max(0, 1 - ((k.t / beatLen()) % 1) * 3) * (done || mash ? 1 : 0.4); ctx.save(); ctx.translate(cx, 540); ctx.scale(1 + kick * 0.05, 1 + kick * 0.05); ctx.translate(-cx, -540);
+  half(A, d.a, true); half(B, d.b, false); ctx.restore();
+  k.path(`M${X + 110} -10 L${X + 30} 420 L${X + 74} 400 L${X - 40} 700 L${X + 8} 690 L${X - 110} 1090`, null, INK, 40); k.path(`M${X + 110} -10 L${X + 30} 420 L${X + 74} 400 L${X - 40} 700 L${X + 8} 690 L${X - 110} 1090`, null, '#FFF3B0', 20);
+  k.name(A, 250, 1035, 46, 420); k.name(B, W - 250, 1035, 46, 420);
+  if (g.phase === 'duel') k.at(cx, 480, pop((2000 - g.left - 350) / 350), -0.05, () => k.title('Моганье!', 0, 0, 210, '#FFC83D'));
+  if (mash) { k.at(cx, 130, 1 + Math.abs(Math.sin(k.t * 10)) * 0.09, 0, () => k.title('Долби!', 0, 0, 150, '#fff')); k.timer(g.left, 4000, cx, 960, 74); }
+  if (done) { k.at(cx, 170, pop((2800 - g.left) / 300), -0.03, () => k.title(`${P(d.win).name} могает!`, 0, 0, 130, '#FFC83D', { w: 1650 })); k.at(cx, 350, pop((2500 - g.left) / 300), 0.03, () => k.bubble(`${P(d.lose).name}: −${d.steal} ауры`, 0, 60, { size: 50, w: 1100, tail: false })); }
+}
+function ascend(k, g, P) { // вознесение
+  const { b } = k, e = (9000 - g.left) / 1000 - (g.champ ? 2.6 : 0), u = ease(e / 1.6);
+  if (!g.champ) { g.players.forEach((p, i) => k.santa(P(p), 260 + (1400 / g.players.length) * (i + 0.5), 940, 300, { head: 0.2 })); k.title('Ауры нет ни у кого', cx, 260, 120, '#fff'); return; }
+  k.rays(cx, 470, '#FFF3B0', 24, 0.4); k.glow(cx, 460, 760, '#FFF3B0', 0.9); k.confetti(60);
+  g.players.filter((p) => p !== g.champ).forEach((p, i, l) => { const x = l.length === 1 ? 350 : i < l.length / 2 ? 220 + i * 210 : W - 220 - (l.length - 1 - i) * 210; k.santa(P(p), x, 1020, 230, { arms: Math.sin(k.t * 5 + i) > 0 ? 1 : 0.4, squash: 0.14 * Math.abs(Math.sin(k.t * 3 + i)) }); });
+  const y = 1240 - u * 330 + Math.sin(k.t * 2) * 10;
+  b.e(cx, y - 640, 130, 30, null, 34); b.e(cx, y - 640, 130, 30, null, 18, '#FFE27A');
+  k.santa(ADAM(P(g.champ)), cx, y, 620, { noShadow: 1, arms: e > 1.6 ? 1 : 0.2, cool: (e - 2.4) / 0.5 }); cloud(k, cx - 150, y + 62, 1.5); cloud(k, cx + 150, y + 74, 1.6);
+  k.name(P(g.champ), cx, 1020, 52, 700); k.at(cx, 150, pop((e - 1) / 0.4), -0.02, () => k.title('Тру Адам', 0, -40, 150, '#FFC83D'));
+}
+const onAura = (e, s, P, x) => {
+  s.act ??= {}; s.fl ??= [];
+    if (e.k === 'farm' && !s.song) { s.song = 1; play.song(); }
+  if (e.k === 'pose') { s.act[e.p] = { t: x.t, q: e.q }; s.fl.push({ t: x.t, p: e.p, d: e.d, q: e.q }); if (e.q) play.pose(x.game.combo[e.p]); else { play.cringe(); x.stat(e.p, 'cringe'); } }
+  if (e.k === 'rank') { play.rank(); (s.up ??= {})[e.p] = x.t; (s.first ??= {}); // эдит первому на каждом тире и каждому чаду
+    if (x.game.phase === 'farm' && e.r < 6 && e.r > 1 && (e.r === 5 || !s.first[e.r])) { s.first[e.r] = 1; x.meme('edit', e.p, { text: RANKS[e.r][1], dur: e.r === 5 ? 2.1 : 1.45 }); } }
+  if (e.k === 'duel') { x.clear(); s.cut = 0.5; play.drop(8.6); x.buzz(e.a, 200); x.buzz(e.b, 400); }
+    if (e.k === 'mogged') { play.boom(); x.stat(e.win, 'mogs'); x.buzz(e.lose, 500); }
+  if (e.k === 'over') { x.clear(); if (e.p) { play.drop(9); play.adam(); x.meme('edit', e.p, { text: 'Тру Адам', dur: 2.6, sound: 0 }); x.stat(e.p, 'adam'); x.buzz(e.p, 600); } else play.bad(); }
+};
+
+export const SCENES = { battle: [battle, onBattle], impostor: [impostor, onImpostor], kitchen: [kitchen, onKitchen], bomb: [bomb, onBomb], grandpa: [grandpa, onGrandpa], aura: [aura, onAura] };
 
 // ---------- Правила комиксом: три кадра, по одному слову ----------
 const COMIC = {
   battle: ['Беги', 'Кидай', 'Топи'], impostor: ['Один не в теме', 'По линии', 'Кто врёт?'], kitchen: ['Ори своё', 'Жми чужое', 'Успей!'], bomb: ['Крикни слово', 'Кидай', 'Бабах'], grandpa: ['Держи: крадись', 'Отпусти: замри', 'Ешь'],
+  aura: ['Лови зелёное', 'Могай', 'Тру Адам'],
 };
 export function comic(k, id, ps, t0) {
   const { ctx, b } = k, A = ps[0], B = ps[1] ?? A, C = ps[2] ?? A, w = 560, h = 600;
@@ -284,5 +376,10 @@ const FRAMES = {
     (k, A) => { k.santa(A, 100, 190, 330, { walk: k.t * 1.2, rot: 0.12, arms: 0.4 }); k.phone(-150, -10, 0.95, '#3DDC97', () => joy(k, 0)); k.fist(-150, 112, 0.9); },
     (k, A) => { k.at(100, -110, 0.78, 0, () => k.grandpa(0, 40, 1, 1)); k.santa(A, -150, 200, 280, { rot: Math.sin(k.t * 40) * 0.015 }); },
     (k, A) => { k.table(20, 60, 1.35); k.santa(A, -170, 200, 280, { arms: 1, bob: Math.sin(k.t * 8) * 14 }); },
+  ],
+  aura: [
+    (k, A) => { const x = Math.sin(k.t * 2.6) * 170, hit = Math.abs(x) < 45; k.santa(A, 0, 120, 300, { arms: hit ? 1 : 0.1, bob: hit ? 20 : 0 }); k.rect(-210, 136, 420, 50, 25, '#fff', 8); k.rect(-60, 140, 120, 42, 8, '#3DDC97'); k.rect(x - 9, 124, 18, 74, 9, '#FF3B4E', 6); },
+    (k, A, B) => { k.santa(B, 150, 190, 220, { dizzy: k.t }); k.santa(A, -90, 190, 400, { arms: 1, cool: 1, bob: Math.sin(k.t * 7) * 12 }); },
+    (k, A, B, C) => { k.rays(0, -40, '#fff', 14, 0.6); k.path('M-90 -230 a90 22 0 1 0 180 0 a90 22 0 1 0 -180 0Z', null, INK, 24); k.path('M-90 -230 a90 22 0 1 0 180 0 a90 22 0 1 0 -180 0Z', null, '#FFC83D', 12); k.santa(ADAM(C), 0, 190 + Math.sin(k.t * 2) * 8, 370, { arms: 1, noShadow: 1 }); cloud(k, 0, 220, 1.3); },
   ],
 };

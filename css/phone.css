@@ -85,3 +85,11 @@ h1{font:400 30px/1.1 Dela,Rubik,sans-serif;text-wrap:balance}
 
 .row .small{flex:1}
 .grid{scrollbar-width:none}.thing span{display:block;margin-top:2px}
+.aura{gap:9px}.aura .hero{width:46%;margin:0}.aura .row{gap:14px;flex-shrink:0}
+.meter{width:100%;height:auto;flex-shrink:0}
+.pose{background:#FFC83D;color:#1C1230;min-height:120px;font-size:46px}
+.mash{background:#FF3B4E;font-size:52px}.mash.on{background:#FFC83D;color:#1C1230}
+.mogs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:7px;flex-shrink:0}
+.mogs.off{opacity:.35;filter:grayscale(1)}
+.mog{min-height:0;height:104px;padding:2px 2px 6px;border-radius:14px}.mog span{font-size:12px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.duo{grid-template-columns:1fr;grid-template-rows:1fr 1fr}.duo .who:last-child{grid-column:auto}

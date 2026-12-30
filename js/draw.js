@@ -87,6 +87,7 @@ const HATS = {
   11: (b) => { b.r(-29, -31, 58, 58, 1, '#D69A72'); for (const [x, y, w, h, c] of [[-29, -31, 58, 15, '#4A2A18'], [-29, -16, 7, 8, '#4A2A18'], [22, -16, 7, 8, '#4A2A18'], [-22, -9, 7, 7, '#fff'], [-15, -9, 7, 7, '#3C5BD6'], [8, -9, 7, 7, '#3C5BD6'], [15, -9, 7, 7, '#fff'], [-7, -1, 14, 7, '#B0714C'], [-15, 7, 30, 13, '#4A2A18'], [-7, 7, 14, 6, '#C98A78'], [-29, 14, 7, 13, '#C4855D'], [8, -31, 14, 7, '#5E3822']]) b.r(x, y, w, h, 0, c, 0); b.r(-29, -31, 58, 58, 1, null, 3); },
   12: (b) => { b.p('M-31 -12 Q-24 -46 0 -46 Q24 -46 31 -12Z', '#E8F2FA'); b.p('M10 -45 Q26 -40 31 -12 H20Z', '#0002', 0); b.r(-34, -17, 68, 8, 4, '#fff'); b.p('M-30 -10 Q-26 4 -20 -8 Q-12 2 -8 -9 Q4 4 10 -9 Q18 6 24 -9 Q30 0 32 -10Z', '#FFF3C4', 2); for (let i = 0; i < 9; i++) b.c(-26 + i * 6.5, -8 + (i % 3) * 2, 2.6, ['#5FAE2E', '#FF9F1C', '#F0569A'][i % 3], 1.2); b.p('M-16 -36 Q-22 -28 -23 -22', null, 3.5, '#fff'); },
   13: (b) => { b.p('M-27 -10 L-31 -42 L-15 -28 L0 -50 L15 -28 L31 -42 L27 -10Z', '#D5DEE8'); b.p('M-22 -14 L-24 -30 L-13 -20 L-4 -36 L0 -16 L8 -32 L14 -18 L24 -30', null, 1.6, '#8F9FB3'); b.p('M-24 -14 L0 -20 L24 -14', null, 2, '#fff'); b.c(0, -26, 4, '#FF9F1C'); },
+  14: (b) => { for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const a = 0.25 + i * 0.24, x = s * Math.cos(a) * 27, y = -Math.sin(a) * 27; b.p(`M${x.toFixed(1)} ${y.toFixed(1)} q${s * 9} -3 ${s * 5} -12 q${-s * 9} 2 ${-s * 5} 12Z`, i % 2 ? '#7BC043' : '#5FAE2E', 1.800); } b.c(0, -27, 3.500, '#FFC83D', 1.600); },
   9: (b) => { b.p('M-14 -22 Q-18 -30 -12 -32 M-4 -25 Q-4 -34 2 -34 M6 -24 Q12 -33 16 -29', null, 2.600); b.e(-9, -16, 6, 3, '#fff9', 0); },
 };
 const EYES = {
@@ -128,6 +129,7 @@ SUITS[8] = { arm: (c) => c, on: (b, c, t) => { // хлопушки и будил
 } };
 SUITS[9] = { arm: () => '#7CC242', on: (b) => { let d = 'M-15 -42'; for (let i = 1; i <= 7; i++) d += ` L${-15 - i * 1.5 - (i % 2) * 4} ${-42 + i * 5}`; for (let i = 0; i <= 10; i++) d += ` L${-24 + i * 4.8} ${(i % 2 ? -1 : -7)}`; for (let i = 7; i >= 1; i--) d += ` L${15 + i * 1.5 + (i % 2) * 4} ${-42 + i * 5}`; b.p(d + ' L15 -42Z', '#7CC242'); b.p('M-10 -30 l-2 5 M4 -26 l-2 5 M12 -18 l-2 5 M-6 -16 l-2 5 M-15 -20 l-2 5 M6 -10 l-2 4', null, 2, '#5A9A2B'); b.p('M-15 -41 Q0 -32 15 -41 L16 -35 Q0 -26 -16 -35Z', '#E3263B', 2); b.p('M6 -32 L12 -16 L17 -20 L10 -34Z', '#E3263B', 2); } };
 SUITS[10] = { arm: () => '#19A7A0', on: (b) => { b.r(-20, -43, 40, 38, 1, '#19A7A0'); for (const [x, y] of [[-20, -30], [-6, -20], [8, -36], [8, -13], [-13, -13]]) b.r(x, y, 7, 7, 0, '#128780', 0); b.r(-7, -43, 14, 7, 0, '#D69A72', 0); b.r(-20, -12, 40, 7, 0, '#3B3FA0', 0); b.r(-20, -43, 40, 38, 1, null); } };
+SUITS[11] = { arm: () => SKIN, on: (b) => { b.p(BODY, SKIN); b.in(BODY, () => { b.p('M6 -46 H26 V0 H12Z', '#0001', 0); b.p('M-15 -31 Q-7 -26 0 -31 Q7 -26 15 -31 M0 -31 V-15 M-7 -24 H7 M-7 -19 H7', null, 1.800, '#C9704F'); }); b.p(BODY, null); b.p('M0 -1 Q-3 -5 -10 -4 Q-9 -8 -13 -11 Q-7 -12 -7 -17 Q-3 -15 0 -19 Q3 -15 7 -17 Q7 -12 13 -11 Q9 -8 10 -4 Q3 -5 0 -1Z', '#5FAE2E', 2); b.p('M0 -3 V-15 M0 -8 L-6 -11 M0 -8 L6 -11', null, 1.400, '#2F6B14'); } };
 // Вещь рисуется от ладони (0,0).
 const ITEMS = {
   1: (b) => { b.p('M0 6 L0 -24', null, 5.500); b.p('M0 6 L0 -24', null, 2.500, '#C8D4E2'); b.p('M-8 -32 Q-8 -22 0 -22 Q8 -22 8 -32Z', '#C8D4E2'); },
@@ -152,12 +154,12 @@ export function santa(ctx, x, y, h, pl, o = {}) {
   if (!o.noShadow) { ctx.fillStyle = '#0004'; ctx.beginPath(); ctx.ellipse(0, 1, 28, 6, 0, 0, TAU); ctx.fill(); }
   ctx.rotate(o.rot ?? 0);
   if (o.squash) ctx.scale(1 + o.squash, 1 - o.squash);
-  const leg = f.suit === 4 ? '#7FA7E0' : f.suit === 1 ? '#1F4FD8' : '#33264D';
+  const leg = f.suit === 11 ? SKIN : f.suit === 4 ? '#7FA7E0' : f.suit === 1 ? '#1F4FD8' : '#33264D';
   b.p(`M-9 -9 V${-4 - Math.max(0, step)} M9 -9 V${-4 - Math.max(0, -step)}`, null, 11); b.p(`M-9 -9 V${-4 - Math.max(0, step)} M9 -9 V${-4 - Math.max(0, -step)}`, null, 7, leg);
   for (const [s, u] of [[-1, Math.max(0, step)], [1, Math.max(0, -step)]]) b.p(`M${s * 9 - 7} ${-u} Q${s * 9 - 8} ${-8 - u} ${s * 9} ${-8 - u} Q${s * 9 + 8} ${-7 - u} ${s * 9 + 8} ${-u}Z`, f.suit === 1 ? '#fff' : '#3A2A22', 2);
   ctx.translate(0, -Math.abs((o.bob ?? 0) * 100 / h));
   const hand = (s) => [s * (27 + 6 * arm), -20 - 30 * arm];
-  const limb = (s) => { const [hx, hy] = hand(s), d = `M${s * 14} -35 Q${s * 27} ${-30 - 6 * arm} ${hx} ${hy}`; b.p(d, null, 12.500); b.p(d, null, 8, suit.arm(c)); if (suit.stripe) b.p(d, null, 1.600, suit.stripe); b.c(hx, hy, 5.200, f.suit === 4 ? SKIN : '#fff', 2); };
+  const limb = (s) => { const [hx, hy] = hand(s), d = `M${s * 14} -35 Q${s * 27} ${-30 - 6 * arm} ${hx} ${hy}`; b.p(d, null, 12.500); b.p(d, null, 8, suit.arm(c)); if (suit.stripe) b.p(d, null, 1.600, suit.stripe); b.c(hx, hy, 5.200, f.suit === 4 || f.suit === 11 ? SKIN : '#fff', 2); };
   limb(-1);
   suit.on(b, c, t);
   const it = ITEMS[f.item]; { const [hx, hy] = hand(1); if (it) { ctx.save(); ctx.translate(hx, hy); ctx.rotate(0.25 - arm * 0.3); ctx.scale(1.25, 1.25); it(b, c, t); ctx.restore(); } }

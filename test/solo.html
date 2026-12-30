@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Горим: игра с ботами</title>
+<style>
+body{margin:0;background:#1C1230;height:100vh;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) min(390px,30vw);grid-template-rows:minmax(0,1fr) 170px;gap:10px;padding:10px;box-sizing:border-box}
+iframe{border:0;border-radius:14px;background:#000;display:block}
+#tv{width:100%;height:100%}#me{grid-column:2;grid-row:1/3;width:100%;height:100%;box-shadow:0 0 0 4px #FFC83D}
+#bots{display:flex;gap:10px;overflow:hidden}.b{width:88px;height:170px;overflow:hidden;border-radius:10px;pointer-events:none;flex-shrink:0}.b iframe{width:375px;height:724px;transform:scale(.235);transform-origin:0 0}
+</style>
+<script>
+// Стол для проверки в одиночку: справа твой телефон, внизу боты. Можно зайти и с настоящего телефона по QR.
+const q = new URLSearchParams(location.search), n = Math.min(4, Math.max(2, +(q.get('n') || 3))), r = 'SOLOX', net = q.get('net') ? '&net=' + q.get('net') : '';
+document.write(`<iframe id="tv" src="../tv.html?r=${r}${net}" allow="autoplay;fullscreen"></iframe><iframe id="me" title="Твой телефон" src="../index.html?r=${r}&p=7${net}"></iframe><div id="bots"></div>`);
+</script>
+<script type="module">
+import { bot } from './bots.js';
+const tv = () => document.getElementById('tv').contentWindow;
+window.app = () => tv().__app;
+// Боты садятся за стол после тебя, поэтому запускаешь игру ты.
+const wait = setInterval(() => {
+  if (!tv()?.__app?.players.length) return; clearInterval(wait);
+  for (let i = 0; i < n; i++) { const b = document.createElement('div'), f = document.createElement('iframe'); b.className = 'b'; f.src = `../index.html?r=${r}&p=${i + 1}${net}`; b.append(f); document.getElementById('bots').append(b); bot(f, i, tv, true); }
+}, 500);
+</script>

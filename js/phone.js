@@ -4,6 +4,7 @@ import { INFO } from './games/index.js';
 import { INKS, santa } from './draw.js';
 import { WARDROBE, SLOTS, cleanFit, randomFit } from './fit.js';
 import { SAY } from './sfx.js';
+import { RANKS, CHARGE } from './games/aura.js';
 import { faceEditor, paper } from './phone/pen.js';
 
 const q = new URLSearchParams(location.search);
@@ -189,6 +190,39 @@ const SCREENS = {
     return wrap(scr('mid', hero(mem.pid, 'idle', 240), huge(v.word)));
   } },
 
+  aura: { stable: 1, key: (v) => ({ ready: 'farm', duel: 'duel', mash: 'duel' })[v.phase] ?? v.phase, mount(v) {
+    if (v.phase === 'over') return scr('mid', hero(v.champ ?? mem.pid, v.champ ? 'cool' : 'sad', 270), h('p', { className: 'big' }, !v.champ ? 'Ауры нет' : v.champ === mem.pid ? 'Ты Тру Адам!' : `${nick(v.champ)}: Тру Адам`));
+    const d = v.duel, inIt = d && (d.a === mem.pid || d.b === mem.pid);
+    if (v.phase === 'mogged') { const win = d.win === mem.pid; return scr('mid', hero(inIt ? mem.pid : d.win, inIt && !win ? 'sad' : 'cool', 260), h('p', { className: 'huge' }, !inIt ? 'Могнул!' : win ? `+${d.steal}` : `−${d.steal}`), h('p', { className: 'big' }, !inIt ? nick(d.win) : win ? 'Ты могаешь' : 'Тебя могнули')); }
+    if (d) { // боец долбит одну кнопку, болельщики выбирают сторону
+      const mash = (to) => (e) => { e?.preventDefault(); send({ t: 'mash', to }); };
+      if (!inIt) { const el = scr('lock', h('p', { className: 'big', style: 'text-align:center' }, 'За кого долбим?'), h('div', { className: 'faces grow duo' }, face(d.a, mash(d.a)), face(d.b, mash(d.b)))); return { el, update() {} }; }
+      const b = h('button', { type: 'button', className: 'hold mash', onpointerdown: (e) => { buzz(10); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 50); mash(mem.pid)(e); }, oncontextmenu: (e) => e.preventDefault() });
+      return { el: scr('lock', hero(d.a === mem.pid ? d.b : d.a, 'yell', 170), b), update: (x) => { b.textContent = x.phase === 'mash' ? 'Долби!' : 'Готовь палец'; } };
+    }
+    let cur = v, frozen = 0, note = '', last = 0, pos = 0, ph = 0;
+    const G = 0.15, E = 0.05; // зелёная и золотая зоны от середины
+    let meter = null; meter = live(320, 96, (c, t) => {
+      const dt = Math.min(0.05, t - last); last = t; const stop = performance.now() < frozen;
+      if (!stop) { note = ''; ph += dt * (0.62 + cur.combo * 0.09); pos = Math.abs(((ph * 2) % 2) - 1); if (meter) meter.dataset.pos = pos.toFixed(3); }
+      const R = (x, y, w, hh, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, hh, r); c.fill(); };
+      R(6, 34, 308, 46, 23, '#1C1230'); R(11, 39, 298, 36, 18, '#FF6B5E'); R(11 + 298 * (0.5 - G), 39, 298 * G * 2, 36, 6, '#3DDC97'); R(11 + 298 * (0.5 - E), 39, 298 * E * 2, 36, 4, '#FFE27A');
+      const x = 14 + 292 * pos; R(x - 8, 24, 16, 66, 8, '#1C1230'); R(x - 4, 28, 8, 58, 4, '#fff');
+      if (note) { c.font = '400 24px Dela,sans-serif'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(note, 160, 20); }
+    }, 'meter');
+    let pose = 'idle'; const rank = h('p', { className: 'tag' }), sum = h('p', { className: 'huge', style: 'text-align:center' });
+    const pic = hero(mem.pid, () => (performance.now() < frozen ? pose : 'idle'), 130);
+    const hit = h('button', { type: 'button', className: 'hold pose', onpointerdown: (e) => {
+      e.preventDefault(); if (cur.phase !== 'farm' || performance.now() < frozen) return;
+      const o = Math.abs(pos - 0.5), k = o < E ? 2 : o < G ? 1 : 0; frozen = performance.now() + 380; pose = k ? 'party' : 'dizzy'; note = ['Кринж', 'Норм', 'Сигма!'][k]; buzz(k ? 20 : 120); send({ t: 'pose', q: k });
+    }, oncontextmenu: (e) => e.preventDefault() }, 'Поза!');
+    const mogs = h('div', { className: 'mogs' }), label = h('p', { style: 'text-align:center;font-weight:800' });
+    const list = v.targets.map((t) => { const b = face(t, () => { if (cur.ready) send({ t: 'mog', to: t }); }); b.classList.add('mog'); mogs.append(b); return b; });
+    const update = (x) => { cur = x; rank.textContent = RANKS[x.rank][1]; sum.textContent = x.aura; mogs.classList.toggle('off', !x.ready); label.textContent = x.ready ? 'Могни кого-нибудь!' : x.charge >= CHARGE ? 'Заряжено, секунду…' : `Моганье: ${x.charge} из ${CHARGE}`; for (const b of list) b.hidden = !x.targets.includes(b.dataset.id); };
+    update(v);
+    return { el: scr('lock aura', h('div', { className: 'row', style: 'align-items:center;justify-content:center' }, pic, h('div', { style: 'text-align:center' }, sum, rank)), meter, hit, label, mogs), update };
+  } },
+
   kitchen: { mount(v) {
     if (v.phase === 'ready') return scr('mid', h('p', { className: 'big' }, v.team >= 0 ? 'Твои:' : 'Ори своё, жми чужое'), v.team >= 0 ? h('div', { className: 'faces' }, ...v.mates.map((m) => face(m, () => {}))) : hero(mem.pid, 'yell', 260), v.team >= 0 && h('p', {}, 'Ори своё, жми чужое'));
     if (v.phase === 'over') return scr('mid', hero(mem.pid, 'party', 270), h('p', { className: 'big' }, 'Гости пришли!'));
@@ -214,7 +248,7 @@ const SCREENS = {
     return { el: scr('lock', info, h('div', { className: 'pad' }, joy, h('div', { className: 'acts' }, act('Снежок', 'ball', 'ball'), push))), update, off: () => clearInterval(t) };
   } },
 };
-const BG = { grandpa: '#26215C', bomb: '#04342C', impostor: '#3C3489', kitchen: '#712B13', battle: '#0C447C' };
+const BG = { aura: '#3A1280', grandpa: '#26215C', bomb: '#04342C', impostor: '#3C3489', kitchen: '#712B13', battle: '#0C447C' };
 
 function bar(life) {
   const left = Math.max(1, deadline - performance.now()), i = h('i');

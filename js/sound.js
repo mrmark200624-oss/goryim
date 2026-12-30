@@ -1,8 +1,10 @@
 // Все звуки синтезируются на месте, файлов нет.
+import { render, SONGS, beatOf, introOf } from './beat.js';
 let ac = null, out = null, on = true;
 export function unlock() {
   if (!ac) { ac = new AudioContext(); out = ac.createGain(); out.gain.value = on ? 0.5 : 0; out.connect(ac.destination); }
   if (ac.state === 'suspended') ac.resume();
+  prepare();
 }
 export function toggle() { on = !on; if (out) out.gain.value = on ? 0.5 : 0; return on; }
 
@@ -49,7 +51,51 @@ const E5 = 659, G5 = 784, C5 = 523, D5 = 587, F5 = 698;
 const JINGLE = [[E5, 1], [E5, 1], [E5, 2], [E5, 1], [E5, 1], [E5, 2], [E5, 1], [G5, 1], [C5, 1.5], [D5, 0.5], [E5, 4], [F5, 1], [F5, 1], [F5, 1.5], [F5, 0.5], [F5, 1], [E5, 1], [E5, 1], [E5, 0.5], [E5, 0.5], [G5, 1], [G5, 1], [F5, 1], [D5, 1], [C5, 4]];
 function jingle(n = JINGLE.length, beat = 0.19) { let t = 0; for (const [f, d] of JINGLE.slice(0, n)) { tone(f, t, d * beat * 0.95, { vol: 0.22 }); tone(f / 2, t, d * beat * 0.7, { type: 'sine', vol: 0.18 }); noise(t, 0.05, { vol: 0.05, f: 9000 }); t += d * beat; } }
 
+let track = null, dropAt = 0, cur = null;
+// Свои биты идут колодой: пока не сыграли все, повтора нет. Следующий считается заранее в отдельном потоке.
+let song = -1, coming = null, mine = false;
+const store = (v) => { try { if (v) localStorage.setItem('goryim-songs', JSON.stringify(v)); else return JSON.parse(localStorage.getItem('goryim-songs')); } catch { return null; } };
+export function draw(deck, last, count, rng = Math.random) {
+  let d = Array.isArray(deck) ? deck.filter((n) => Number.isInteger(n) && n >= 0 && n < count) : [];
+  if (!d.length) { d = [...Array(count).keys()]; for (let i = count - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } if (d[0] === last) d.push(d.shift()); }
+  return [d[0], d.slice(1)];
+}
+function prepare() {
+  if (coming || mine || !ac) return;
+  const was = store() ?? {}, [n, deck] = draw(was.deck, was.last, SONGS.length); coming = { n, deck, data: null };
+  const me = coming; try { const w = new Worker(new URL('./beat-worker.js', import.meta.url), { type: 'module' }); w.onmessage = (e) => { me.data = e.data; w.terminate(); }; w.onerror = () => w.terminate(); w.postMessage([n, ac.sampleRate]); } catch { /* посчитаем на месте */ }
+}
+// Новая партия в ауру — новый бит.
+export function nextSong() {
+  if (mine || !ac) return; prepare(); const { n, deck, data } = coming, d = data ?? render(n, ac.sampleRate);
+  stopMusic(); track = ac.createBuffer(1, d.length, ac.sampleRate); track.copyToChannel(d, 0); dropAt = introOf(n); song = n; coming = null; store({ deck, last: n }); setTimeout(prepare, 3000);
+}
+function ready() { if (!track) nextSong(); }
+export const beatLen = () => (mine || song < 0 ? 0.36 : beatOf(song));
+export function stopMusic() { cur?.stop(); cur = null; }
+export const hush = (q) => { if (ac) q ? ac.suspend() : ac.resume(); };
+function music(from, vol, sec) {
+  stopMusic(); const s = ac.createBufferSource(), g = ac.createGain(), t = ac.currentTime; s.buffer = track; s.loop = true; if (from && !mine) { s.loopStart = from; s.loopEnd = track.duration; }
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.04); s.connect(g).connect(out); s.start(t, from % track.duration);
+  cur = { end: t + sec, stop() { const n = ac.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, 0.04); s.stop(n + 0.25); } };
+}
+// Дроп: место, где громкость прыгает сильнее всего.
+export function findDrop(d, rate) {
+  const w = Math.floor(rate / 4), e = []; for (let i = 0; i + w <= d.length; i += w) { let q = 0; for (let j = 0; j < w; j += 8) q += d[i + j] ** 2; e.push(Math.sqrt(q / (w / 8))); }
+  const avg = (a, z) => { let q = 0; for (let i = a; i < z; i++) q += e[i]; return q / (z - a); };
+  let best = 0, at = 0; for (let i = 8; i + 24 < e.length; i++) { const v = avg(i, i + 24) - avg(i - 8, i) + (e[i] - e[i - 1]) * 0.5; if (v > best) { best = v; at = i; } }
+  return at / 4;
+}
+export async function setTrack(buf) {
+  stopMusic(); if (!buf) { track = null; mine = false; prepare(); return 0; }
+  const made = !ac; if (made) unlock(); track = await ac.decodeAudioData(buf); mine = true; dropAt = findDrop(track.getChannelData(0), track.sampleRate); return dropAt;
+}
 export const play = {
+  song: () => nextSong(),
+  beat: () => { if (!ac || ac.state !== 'running' || (cur && ac.currentTime < cur.end)) return; ready(); music(0, 0.3, 1e6); },
+  // Громкий кусок под эдит или дуэль: свой трек с дропа, иначе свой бит.
+  drop: (sec) => { if (!ac) return; if (ac.state === 'running') { ready(); music(dropAt, 0.95, sec); } }, pose: (c) => tone(520 * 1.12 ** c, 0, 0.12, { vol: 0.22 }), cringe: () => tone(240, 0, 0.3, { to: 90, vol: 0.25, type: 'sawtooth' }), rank: () => [392, 523, 659].forEach((f, i) => tone(f, i * 0.07, 0.2)),
+  adam: () => { [262, 330, 392, 523].forEach((f, i) => { voice(i * 0.25, 3.4 - i * 0.25, f, f, [750, 1200], { vol: 0.28 }); tone(f * 2, i * 0.25, 2.6, { type: 'sine', vol: 0.1 }); }); },
   join: () => { tone(523, 0, 0.12); tone(784, 0.1, 0.2); },
   start: () => jingle(11), win: () => jingle(),
   intro: () => { tone(392, 0, 0.15); tone(523, 0.13, 0.15); tone(659, 0.26, 0.3); },

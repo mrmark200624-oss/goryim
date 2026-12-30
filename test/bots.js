@@ -7,7 +7,7 @@ const line = (w, cv, pts) => { const r = cv.getBoundingClientRect(), q = ([a, b]
 const arc = (cx, cy, r, a, b, n = 14) => Array.from({ length: n }, (_, i) => { const t = a + ((b - a) * i) / (n - 1); return [cx + Math.cos(t) * r, cy + Math.sin(t) * r]; });
 export const muted = new Set();
 
-export function bot(frame, i, tvw) {
+export function bot(frame, i, tvw, soft = false) { // soft — боты послабее, чтобы человек мог выиграть
   let hold = false;
   setInterval(() => {
     if (muted.has(i)) return;
@@ -24,12 +24,15 @@ export function bot(frame, i, tvw) {
       setTimeout(() => next.isConnected && next.click(), 900); return;
     }
     if (rnd() < 0.006 && $('.board')) { press(w, all('.board .btn')[Math.floor(rnd() * 6)]); return; }
+    const met = $('.meter');
+    if (met) { if (Math.abs(met.dataset.pos - 0.5) < 0.16 && rnd() < (soft ? 0.25 : 0.55) || rnd() < 0.02) press(w, $('.pose')); if (!$('.mogs.off') && rnd() < 0.05) { const l = all('.mog'); press(w, l[Math.floor(rnd() * l.length)]); } return; }
+    if ($('.mash')) { if (!soft || rnd() < 0.55) press(w, $('.mash')); return; }
     const h = $('.hold');
     if (h) { const want = g?.phase === 'awake' ? (hold && rnd() < 0.75) : g?.phase === 'sleep' || g?.phase === 'stir'; if (want !== hold && rnd() < 0.5) { hold = want; ev(w, h, want ? 'pointerdown' : 'pointerup', ...mid(h)); } return; }
     hold = false;
     const joy = $('.joy');
     if (joy && g?.f) {
-      const f = g.f[app.players[i]?.id]; if (!f) return;
+      const f = g.f[app.players.findLast((p) => p.name === NAMES[i])?.id]; if (!f) return;
       const [x, y] = mid(joy), r = Math.hypot(f.x, f.y), t = rnd() * 6.3;
       if (rnd() < 0.3) { ev(w, joy, 'pointerup', x, y); ev(w, joy, 'pointerdown', x, y); }
       ev(w, joy, 'pointermove', x + (r > g.R * 0.6 ? -f.x / r : Math.cos(t)) * 50, y + (r > g.R * 0.6 ? -f.y / r : Math.sin(t)) * 50);

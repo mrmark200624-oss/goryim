@@ -16,6 +16,11 @@ const make = (id, n, seed, pools = new Pools(BASE)) => {
 function bot(g, p, rng) {
   const v = g.view(p);
   if (g.id === 'grandpa' && rng() < 0.05) g.input(p, { t: 'hold', on: g.phase === 'awake' ? rng() < 0.1 : rng() < 0.8 });
+  if (g.id === 'aura') {
+    if (v.phase === 'farm' && rng() < 0.05) g.input(p, { t: 'pose', q: Math.floor(rng() * 2.6) });
+    if (v.ready && rng() < 0.03) g.input(p, { t: 'mog', to: pick(v.targets, rng) ?? p });
+    if (v.phase === 'mash' && rng() < 0.4) g.input(p, { t: 'mash', to: rng() < 0.5 ? v.duel.a : v.duel.b });
+  }
   if (g.id === 'bomb' && v.mine && rng() < 0.03) g.input(p, { t: 'toss', to: pick(v.targets, rng) });
   if (g.id === 'bomb' && v.canObject && rng() < 0.002) g.input(p, { t: 'object' });
   if (g.id === 'impostor') {
@@ -157,11 +162,52 @@ test('битва: стоящего без связи не сносит само,
   assert.equal(g.f.p0.alive, false); assert.equal(g.f.p1.alive, true);
 });
 
+test('аура: заряд, дуэль, кража и Тру Адам', () => {
+  const { g } = make('aura', 4, 1);
+  while (g.phase !== 'farm') g.tick(50);
+  const pose = (p, q = 2) => { g.input(p, { t: 'pose', q }); g.tick(350); };
+  g.input('p0', { t: 'mog', to: 'p1' }); assert.equal(g.phase, 'farm', 'без заряда нельзя');
+  g.input('p0', { t: 'pose', q: 2 }); g.input('p0', { t: 'pose', q: 2 }); assert.equal(g.aura.p0, 20, 'частые нажатия не считаются'); g.tick(350);
+  g.input('p0', { t: 'pose', q: 99 }); assert.equal(g.aura.p0, 20);
+  for (let i = 0; i < 8; i++) { pose('p0'); pose('p1'); }
+  const a = g.aura.p0, b = g.aura.p1;
+  g.input('p0', { t: 'mog', to: 'p1' }); assert.equal(g.phase, 'duel');
+  while (g.phase !== 'mash') g.tick(50);
+  for (let i = 0; i < 20; i++) { g.input('p0', { t: 'mash' }); g.input('p2', { t: 'mash', to: 'p1' }); g.tick(120); }
+  while (g.phase !== 'mogged') g.tick(50);
+  assert.equal(g.duel.win, 'p0'); assert.equal(g.aura.p0 + g.aura.p1, a + b); assert.ok(g.aura.p1 < b);
+  while (g.phase !== 'farm') g.tick(50);
+  while (g.phase === 'farm') pose('p0');
+  assert.equal(g.champ, 'p0'); assert.equal(g.aura.p0, 1000);
+  assert.equal(g.result().p0, 3);
+});
+
+test('аура: промахи уводят в минус, но не бесконечно', () => {
+  const { g } = make('aura', 3, 1);
+  while (g.phase !== 'farm') g.tick(50);
+  for (let i = 0; i < 40; i++) { g.input('p0', { t: 'pose', q: 0 }); g.tick(350); }
+  assert.equal(g.aura.p0, -300); assert.equal(g.view('p0').rank, 0);
+});
+
+test('биты: шесть разных, без повтора подряд', async () => {
+  const { SONGS, render } = await import('../js/beat.js'), { draw } = await import('../js/sound.js');
+  for (let n = 0; n < SONGS.length; n++) { assert.ok(SONGS[n].mel.every((m) => m.length === 16), SONGS[n].name); const d = render(n, 8000); assert.ok(d.every(Number.isFinite)); }
+  let deck, last; const all = []; for (let i = 0; i < 60; i++) { [last, deck] = draw(deck, last, SONGS.length); all.push(last); }
+  for (let i = 0; i < 60; i += 6) assert.equal(new Set(all.slice(i, i + 6)).size, 6);
+  for (let i = 1; i < 60; i++) assert.notEqual(all[i], all[i - 1]);
+});
+
+test('дроп находится там, где стало громко', async () => {
+  const { findDrop } = await import('../js/sound.js');
+  const rate = 8000, d = new Float32Array(rate * 40).map((_, i) => Math.sin(i * 0.3) * (i > rate * 17 ? 0.9 : 0.15));
+  assert.ok(Math.abs(findDrop(d, rate) - 17) <= 0.5);
+});
+
 test('чистка чужого ввода', () => {
   assert.equal(cleanText('  а\u0000\u202eб   в ', 10), 'а б в');
   assert.equal(cleanText({}, 5), '');
   assert.deepEqual(cleanStrokes([{ c: 99, p: [-5, 2000, NaN, 3] }, 'x']), [{ c: 5, p: [0, 1000] }]);
-  for (const id of GAMES) { const { g } = make(id, 3, 1); for (const t of ['hold', 'toss', 'stroke', 'vote', 'press', 'joy', 'guess', 'object', 'zzz']) { g.input('p0', { t }); g.input('чужой', { t, to: 'p1' }); } }
+  for (const id of GAMES) { const { g } = make(id, 3, 1); for (const t of ['hold', 'toss', 'stroke', 'vote', 'press', 'joy', 'guess', 'object', 'pose', 'mog', 'mash', 'zzz']) { g.input('p0', { t }); g.input('чужой', { t, to: 'p1' }); } }
 });
 
 test('200 партий целиком', () => {

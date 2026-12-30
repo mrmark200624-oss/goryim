@@ -1,6 +1,6 @@
 import { shuffle } from './util.js';
 
-export const GAMES = ['battle', 'impostor', 'kitchen', 'bomb', 'grandpa'];
+export const GAMES = ['battle', 'impostor', 'kitchen', 'bomb', 'grandpa', 'aura'];
 const PLACE = [3, 2, 1];
 
 // Очки по местам. При равенстве все получают очки более высокого места.

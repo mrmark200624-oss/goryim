@@ -10,7 +10,7 @@ import { kit, W, H, ease, pop } from './tv/kit.js';
 import { SCENES, BG, comic } from './tv/scenes.js';
 import { createMemes, titles } from './tv/memes.js';
 import { cleanFit, randomFit } from './fit.js';
-import { play, sfx, SFX, unlock, toggle } from './sound.js';
+import { play, sfx, SFX, unlock, toggle, stopMusic, hush, setTrack } from './sound.js';
 import { SAY } from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -114,7 +114,7 @@ const on = {
 };
 
 // ---------- Ход партии ----------
-function go(phase, ms) { memes.clear(); app.phase = phase; app.left = ms; app.t0 = k.t; lobbyUi(); push(); }
+function go(phase, ms) { memes.clear(); stopMusic(); app.phase = phase; app.left = ms; app.t0 = k.t; lobbyUi(); push(); }
 function startMatch() {
   if (app.phase !== 'lobby' && app.phase !== 'final') return;
   const ids = online().map((p) => p.id), games = GAMES.filter((g) => !app.off.includes(g));
@@ -143,7 +143,7 @@ function next() {
 }
 function events() {
   const g = app.game; if (!g) return;
-  const x = { buzz, t: k.t, game: g, meme: (type, id, o) => memes.add(type, P(id), o), stat: (id, key) => { const p = P(id); (p.st ??= {})[key] = (p.st[key] ?? 0) + 1; } };
+  const x = { buzz, t: k.t, game: g, clear: () => memes.clear(), meme: (type, id, o) => memes.add(type, P(id), o), stat: (id, key) => { const p = P(id); (p.st ??= {})[key] = (p.st[key] ?? 0) + 1; } };
   for (const e of g.events.splice(0)) SCENES[g.id][1](e, app.scene, P, x);
 }
 function tick(dt) {
@@ -262,8 +262,20 @@ for (const g of GAMES) {
 $('start').textContent = 'Погнали!';
 $('start').onclick = startMatch;
 $('b-sound').onclick = () => { $('b-sound').textContent = toggle() ? 'Звук: есть' : 'Звук: нет'; };
-$('b-pause').onclick = () => { app.paused = !app.paused; lobbyUi(); push(); };
+$('b-pause').onclick = () => { app.paused = !app.paused; hush(app.paused); lobbyUi(); push(); };
 $('b-skip').onclick = () => { if (app.phase === 'game') endGame(true); else if (app.phase === 'intro' || app.phase === 'score') app.left = 0; };
+// Свой трек для эдитов. Файл лежит только в этом браузере, в сеть не уходит.
+const idb = (mode, fn) => new Promise((ok, no) => { const r = indexedDB.open('goryim', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onerror = () => no(r.error); r.onsuccess = () => { const t = r.result.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => { ok(q.result); r.result.close(); }; t.onerror = () => no(t.error); }; });
+let tune = null;
+const tuneUi = (s) => { $('track').textContent = s ?? (tune ? `Трек: ${tune.slice(0, 26)} ✕` : 'Свой трек для эдитов'); };
+async function useTrack(file) {
+  tuneUi('Слушаю трек…');
+  try { await setTrack(await file.arrayBuffer()); tune = file.name ?? 'мой'; tuneUi(); return true; } catch (e) { console.warn('трек', e); tune = null; await setTrack(null); tuneUi('Не открылся, выбери другой'); return false; }
+}
+$('track').onclick = async () => { if (!tune) { $('file').value = ''; $('file').click(); return; } tune = null; await setTrack(null); tuneUi(); idb('readwrite', (s) => s.delete('track')).catch(() => {}); };
+$('file').onchange = async () => { const f = $('file').files[0]; if (f && await useTrack(f)) idb('readwrite', (s) => s.put(f, 'track')).catch(() => {}); };
+idb('readonly', (s) => s.get('track')).then((f) => f && useTrack(f)).catch(() => {});
+tuneUi();
 $('b-full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : $('stage').parentElement.requestFullscreen?.(); };
 $('b-new').onclick = () => { if (confirm('Начать новый вечер? Игроки, карточки и счёт сотрутся.')) { localStorage.removeItem(KEY); location.replace(location.pathname); } };
 let hide = 0;
