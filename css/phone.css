@@ -84,3 +84,4 @@ h1{font:400 30px/1.1 Dela,Rubik,sans-serif;text-wrap:balance}
 @media (orientation:landscape) and (max-height:500px){.paper{width:calc(100dvh - 90px)}.scr{max-width:820px}}
 
 .row .small{flex:1}
+.grid{scrollbar-width:none}.thing span{display:block;margin-top:2px}

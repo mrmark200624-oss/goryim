@@ -59,6 +59,8 @@ const hero = (id, pose = 'idle', size = 260) => live(320, size * 1.5, (c, t) => 
 // Кнопка с портретом игрока.
 const face = (id, fn) => { const b = tap('', fn, 'who', { style: `--c:${color(id)}` }); b.dataset.id = id; b.append(live(130, 104, (c, t) => santa(c, 60, 116, 88, who(id), { t, noShadow: 1, head: Math.sin(t * 3) * 0.08 })), h('span', {}, nick(id))); return b; };
 
+const huge = (t) => h('p', { className: 'huge', style: `font-size:min(52px,calc((100vw - 44px)/${Math.max(...t.split(' ').map((x) => x.length)) * 0.8}))` }, t);
+
 const DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><g fill="currentColor" stroke="none"><circle cx="8" cy="8" r="1.7"/><circle cx="16" cy="16" r="1.7"/><circle cx="16" cy="8" r="1.7"/><circle cx="8" cy="16" r="1.7"/><circle cx="12" cy="12" r="1.7"/></g></svg>';
 function field(label, max, ideas, value = '', ph = '') {
   const input = h('input', { type: 'text', maxLength: max, value, placeholder: ph, autocomplete: 'off', enterKeyHint: 'done', onkeydown: (e) => { if (e.key === 'Enter') input.blur(); } });
@@ -84,7 +86,7 @@ const STEPS = {
     const name = field('Твой ник', LIMITS.name, NICKS, mem.name ?? '', 'Твой ник');
     name.input.addEventListener('input', () => { mem.name = name.input.value.trim(); });
     const grid = h('div', { className: 'grid' }), tabs = h('div', { className: 'tabs', role: 'tablist' }), err = h('p', { className: 'err', role: 'alert' });
-    const thumb = (i) => { const cv = h('canvas', { width: 180, height: 190 }), fit = { ...mem.fit, [tab]: i }; santa(cv.getContext('2d'), 90, tab === 'suit' ? 172 : tab === 'item' ? 176 : 232, tab === 'suit' ? 168 : tab === 'item' ? 140 : 206, { ...me(), fit }, { t: 1.3, noShadow: 1 }); return cv; };
+    const thumb = (i) => { const cv = h('canvas', { width: 180, height: 190 }), fit = { ...mem.fit, [tab]: i }; santa(cv.getContext('2d'), 90, tab === 'suit' ? 172 : tab === 'item' ? 176 : tab === 'hat' ? 208 : 222, tab === 'suit' ? 168 : tab === 'item' ? 140 : tab === 'hat' ? 154 : 190, { ...me(), fit }, { t: 1.3, noShadow: 1 }); return cv; };
     const fill = () => {
       grid.replaceChildren(...WARDROBE[tab].items.map((n, i) => { const b = h('button', { type: 'button', className: 'thing' + (mem.fit[tab] === i ? ' on' : ''), onclick: () => { mem.fit = { ...mem.fit, [tab]: i }; save(); buzz(10); if (tab === 'mood' && i === 0) go('face'); else for (const [j, x] of [...grid.children].entries()) x.classList.toggle('on', j === i); } }, thumb(i), h('span', {}, tab === 'mood' && i === 0 ? 'нарисовать' : n)); return b; }));
       for (const x of tabs.children) x.classList.toggle('on', x.dataset.s === tab);
@@ -158,7 +160,7 @@ const SCREENS = {
   }, bg: (v) => (v.phase !== 'topic' && v.mine ? '#B3261E' : '#04342C') },
 
   impostor: { stable: 1, key: (v) => v.phase + (v.turn ?? ''), mount(v) {
-    const secret = () => (v.impostor ? h('div', {}, h('p', { className: 'huge' }, 'Самозванец'), h('p', { className: 'big' }, v.theme), h('p', {}, 'Слова не знаешь. Ври!')) : h('div', {}, h('p', {}, 'Рисуем:'), h('p', { className: 'huge' }, v.word)));
+    const secret = () => (v.impostor ? h('div', {}, huge('Самозванец'), h('p', { className: 'big' }, v.theme), h('p', {}, 'Слова не знаешь. Ври!')) : h('div', {}, h('p', {}, 'Рисуем:'), huge(v.word)));
     // Секрет виден, только пока держишь палец: соседи смотрят через плечо.
     const peek = () => {
       const b = h('button', { type: 'button', className: 'btn line peek', oncontextmenu: (e) => e.preventDefault() });
@@ -184,7 +186,7 @@ const SCREENS = {
     }
     if (v.phase === 'unmask') return wrap(scr('mid', hero(mem.pid, 'freeze', 270), h('p', { className: 'big' }, 'На телевизор!')));
     if (v.phase === 'guess') return wrap(v.options ? scr('', h('p', { className: 'big' }, 'Какое было слово?'), h('div', { className: 'list' }, ...v.options.map((o) => tap(o, () => send({ t: 'guess', word: o }))))) : scr('mid', hero(mem.pid, 'party', 260), h('p', { className: 'big' }, 'Гадает…')));
-    return wrap(scr('mid', hero(mem.pid, 'idle', 240), h('p', { className: 'huge' }, v.word)));
+    return wrap(scr('mid', hero(mem.pid, 'idle', 240), huge(v.word)));
   } },
 
   kitchen: { mount(v) {
