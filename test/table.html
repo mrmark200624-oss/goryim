@@ -7,7 +7,7 @@ for (let i = 1; i <= n; i++) document.write(`<iframe class="ph" id="p${i}" src="
 </script>
 <script type="module">
 import { bot, muted } from './bots.js';
-window.muted = muted;
+window.muted = muted; import('./shots.js').then((m) => m.watch(() => document.getElementById('tv').contentWindow));
 if (q.get('bots')) for (let i = 0; i < n; i++) bot(document.getElementById('p' + (i + 1)), i, () => document.getElementById('tv').contentWindow);
 window.app = () => document.getElementById('tv').contentWindow.__app;
 </script>

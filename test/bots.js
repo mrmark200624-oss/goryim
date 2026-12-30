@@ -14,13 +14,16 @@ export function bot(frame, i, tvw) {
     const w = frame.contentWindow, d = w?.document, app = tvw()?.__app;
     if (!d?.body || !app) return;
     const $ = (s) => d.querySelector(s), all = (s) => [...d.querySelectorAll(s)], rnd = Math.random, g = app.game;
-    if ($('.face')) {
-      const form = all('input'); if (form[0].dataset.done) return; form[0].dataset.done = 1;
-      form[0].value = NAMES[i]; form.slice(1).forEach((x, j) => { if (j < 3) x.closest('.row').querySelector('.dice').click(); });
-      const f = $('.face');
-      line(w, f, arc(0.33, 0.42, 0.07 + i * 0.01, 0, 6.3)); line(w, f, arc(0.67, 0.42, 0.09 - i * 0.01, 0, 6.3)); line(w, f, i % 2 ? arc(0.5, 0.6, 0.18, 0.3, 2.8) : arc(0.5, 0.85, 0.18, 3.5, 5.9)); line(w, f, [[0.5, 0.45], [0.45 - i * 0.02, 0.6], [0.52, 0.6]]);
-      setTimeout(() => all('.btn.hot')[0]?.click(), 800); return;
+    const next = $('.next');
+    if (next) { // мастер: ник, случайный наряд, шутки
+      if (next.dataset.done) return; next.dataset.done = 1;
+      const f = $('.face'), n = $('.wiz input');
+      if (f) { line(w, f, arc(0.33, 0.42, 0.07, 0, 6.3)); line(w, f, arc(0.67, 0.42, 0.11, 0, 6.3)); line(w, f, arc(0.5, 0.6, 0.2, 0.3, 2.8)); }
+      else if ($('.rnd')) { n.value = NAMES[i]; n.dispatchEvent(new w.Event('input')); $('.rnd').click(); if (i === 0 && !w.drew) { w.drew = 1; setTimeout(() => { all('.tab')[1].click(); all('.thing')[0].click(); }, 500); return; } }
+      else $('.dice').click();
+      setTimeout(() => next.isConnected && next.click(), 900); return;
     }
+    if (rnd() < 0.006 && $('.board')) { press(w, all('.board .btn')[Math.floor(rnd() * 6)]); return; }
     const h = $('.hold');
     if (h) { const want = g?.phase === 'awake' ? (hold && rnd() < 0.75) : g?.phase === 'sleep' || g?.phase === 'stir'; if (want !== hold && rnd() < 0.5) { hold = want; ev(w, h, want ? 'pointerdown' : 'pointerup', ...mid(h)); } return; }
     hold = false;

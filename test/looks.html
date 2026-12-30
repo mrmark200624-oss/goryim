@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Гардероб</title><body style="margin:0;background:#2B2A5E"><canvas id="c" width="2120" height="1130"></canvas>
+<script type="module">
+import { santa, COLORS } from '../js/draw.js'; import { WARDROBE, SLOTS } from '../js/fit.js';
+const x = c.getContext('2d'); x.font = '15px sans-serif'; x.textAlign = 'center'; x.fillStyle = '#fff';
+SLOTS.forEach((s, r) => WARDROBE[s].items.forEach((n, i) => { const fit = { hat: r === 1 || r === 2 ? 9 : 0, mood: 1, eyes: 0, beard: r === 0 || r === 3 ? 0 : 2, suit: 0, item: 0, [s]: i };
+  santa(x, 80 + i * 148, 160 + r * 186, 125, { color: COLORS[i % 6], fit, face: [] }, { t: 1.3 }); x.fillText(n, 80 + i * 148, 180 + r * 186); }));
+</script>

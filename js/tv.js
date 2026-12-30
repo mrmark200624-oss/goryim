@@ -4,15 +4,18 @@ import { BASE, LIMITS } from './cards.js';
 import { Pools } from './pools.js';
 import { GAMES, createMatch, applyResult, isOver, winners } from './match.js';
 import { MODULES, INFO } from './games/index.js';
-import { COLORS } from './draw.js';
+import { COLORS, INK, santa } from './draw.js';
 import { cleanText, cleanStrokes, pick, shuffle } from './util.js';
-import { kit, W, H, ease } from './tv/kit.js';
-import { SCENES, BG, emblem } from './tv/scenes.js';
-import { play, unlock, toggle } from './sound.js';
+import { kit, W, H, ease, pop } from './tv/kit.js';
+import { SCENES, BG, comic } from './tv/scenes.js';
+import { createMemes, titles } from './tv/memes.js';
+import { cleanFit, randomFit } from './fit.js';
+import { play, sfx, SFX, unlock, toggle } from './sound.js';
+import { SAY } from './sfx.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const ctx = $('cv').getContext('2d'), k = kit(ctx), rng = Math.random;
+const ctx = $('cv').getContext('2d'), k = kit(ctx), memes = createMemes(k), rng = Math.random;
 const speed = Number(params.get('speed')) || 1; // только для проверки
 const KEY = 'goryim-tv', INTRO = 7000, SCORE = 6500, FULL = 6;
 
@@ -22,10 +25,10 @@ const app = {
   room: /^[A-Z]{5}$/.test(params.get('r') ?? '') ? params.get('r') : saved.room ?? newRoom(),
   players: (saved.players ?? []).map((p) => ({ ...p, online: false })),
   off: saved.off ?? [], match: saved.match ?? null, pools: new Pools(BASE, saved.pools),
-  phase: 'lobby', left: 0, game: null, scene: {}, paused: false, played: saved.played ?? 0,
+  phase: 'lobby', left: 0, game: null, scene: {}, paused: false, played: saved.played ?? 0, emote: {},
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ room: app.room, players: app.players, off: app.off, match: app.match, pools: app.pools.dump(), played: app.played })); } catch { /* память браузера закрыта: играем без сохранения */ } };
-const P = (id) => app.players.find((p) => p.id === id) ?? { id, name: 'гость', color: '#888', face: [], taunt: 'Эй!' };
+const P = (id) => app.players.find((p) => p.id === id) ?? { id, name: 'гость', color: '#888', face: [], fit: cleanFit(), taunt: 'Эй!' };
 const online = () => app.players.filter((p) => p.online);
 const leader = () => online()[0]?.id ?? null;
 const inMatch = (id) => !!app.match?.ids.includes(id) && app.phase !== 'lobby';
@@ -45,7 +48,7 @@ function viewFor(id) {
   return app.game.view(id);
 }
 function push(force) {
-  const ps = JSON.stringify(Object.fromEntries(app.players.map((p) => [p.id, { name: p.name, color: p.color }])));
+  const ps = JSON.stringify(Object.fromEntries(app.players.map((p) => [p.id, { name: p.name, color: p.color, fit: p.fit, face: p.face }])));
   for (const [c, id] of links) {
     if (!id) continue;
     if (c.ps !== ps) { c.ps = ps; c.send({ t: 'roster', ps: JSON.parse(ps) }); }
@@ -77,7 +80,7 @@ const on = {
       const old = linkOf(m.pid);
       c.pid = m.pid;
       const p = app.players.find((x) => x.id === m.pid);
-      if (p) { links.set(c, p.id); if (old && old !== c) old.drop(); setOnline(p, true); }
+      if (p) { p.busy = false; links.set(c, p.id); if (old && old !== c) old.drop(); setOnline(p, true); }
       c.ps = c.v = null; c.send({ t: 'you', known: !!p });
       lobbyUi(); push(); return;
     }
@@ -92,24 +95,26 @@ const on = {
           if (!gone) { c.send({ t: 'view', v: { screen: 'full' } }); return; }
           app.players = app.players.filter((x) => x !== gone);
         }
-        p = { id: c.pid, color: COLORS.find((x) => !app.players.some((y) => y.color === x)), wins: 0, online: false };
+        p = { id: c.pid, color: COLORS.find((x) => !app.players.some((y) => y.color === x)), wins: 0, st: {}, online: false };
         app.players.push(p); play.join();
       }
-      Object.assign(p, { name, face: cleanStrokes(m.face), taunt: cleanText(m.taunt, LIMITS.taunt) || 'Иди мой посуду!' });
+      Object.assign(p, { name, face: cleanStrokes(m.face), fit: cleanFit(m.fit), taunt: cleanText(m.taunt, LIMITS.taunt) || 'Иди мой посуду!' });
       links.set(c, p.id); setOnline(p, true); addCards(p, m.cards);
       c.ps = c.v = null; c.send({ t: 'you', known: true, saved: true });
       save(); lobbyUi(); push(); return;
     }
     const id = links.get(c);
     if (!id) return;
-    if (m.t === 'cards') { addCards(P(id), m.cards); save(); }
+    if (m.t === 'sfx') { const e = app.emote[id]; if (SFX.includes(m.n) && app.phase !== 'game' && !(e && k.t - e.t < 0.6)) { app.emote[id] = { n: m.n, t: k.t }; sfx(m.n); } }
+    else if (m.t === 'busy') P(id).busy = !!m.on;
+    else if (m.t === 'cards') { addCards(P(id), m.cards); save(); }
     else if (m.t === 'start') { if (id === leader()) startMatch(); }
     else if (app.phase === 'game' && !app.paused && inMatch(id)) { app.game.input(id, m); events(); push(); }
   },
 };
 
 // ---------- Ход партии ----------
-function go(phase, ms) { app.phase = phase; app.left = ms; app.t0 = k.t; lobbyUi(); push(); }
+function go(phase, ms) { memes.clear(); app.phase = phase; app.left = ms; app.t0 = k.t; lobbyUi(); push(); }
 function startMatch() {
   if (app.phase !== 'lobby' && app.phase !== 'final') return;
   const ids = online().map((p) => p.id), games = GAMES.filter((g) => !app.off.includes(g));
@@ -133,11 +138,13 @@ function next() {
   if (!isOver(app.match)) return intro();
   app.winners = winners(app.match);
   for (const id of app.winners) { const p = app.players.find((x) => x.id === id); if (p) p.wins = (p.wins ?? 0) + 1; }
+  app.titles = titles(app.match.ids.map(P));
   app.last = app.match; app.match = null; app.played++; save(); play.win(); go('final', 0);
 }
 function events() {
   const g = app.game; if (!g) return;
-  for (const e of g.events.splice(0)) SCENES[g.id][1](e, app.scene, P, buzz, k.t);
+  const x = { buzz, t: k.t, game: g, meme: (type, id, o) => memes.add(type, P(id), o), stat: (id, key) => { const p = P(id); (p.st ??= {})[key] = (p.st[key] ?? 0) + 1; } };
+  for (const e of g.events.splice(0)) SCENES[g.id][1](e, app.scene, P, x);
 }
 function tick(dt) {
   if (app.paused || app.phase === 'lobby' || app.phase === 'final') return;
@@ -163,54 +170,77 @@ function makeQr() {
   qr = c;
 }
 function drawQr(x, y, s) {
-  k.rect(x, y, s + 60, s + 160, 30, '#fff');
+  k.rect(x + 14, y + 16, s + 60, s + 150, 30, '#0006'); k.rect(x, y, s + 60, s + 150, 30, '#fff', 10);
   ctx.imageSmoothingEnabled = false; if (qr) ctx.drawImage(qr, x + 30, y + 30, s, s); ctx.imageSmoothingEnabled = true;
-  k.text(app.room, x + 30 + s / 2, y + s + 105, 78, '#141B3C', { align: 'center', dela: 1, w: s });
+  k.text(app.room, x + 30 + s / 2, y + s + 100, 78, INK, { align: 'center', dela: 1, w: s });
 }
-function row(ps, y, h, fn) { const w = W / Math.max(ps.length, 4), x0 = (W - w * ps.length) / 2; ps.forEach((p, i) => fn(p, x0 + w * (i + 0.5), y, h, i)); }
+const emo = (id) => { const e = app.emote[id]; return e && k.t - e.t < 1.3 ? e : null; };
+function row(ps, y, h, fn) { const w = Math.min(420, W / Math.max(ps.length, 1)), x0 = (W - w * ps.length) / 2; ps.forEach((p, i) => fn(p, x0 + w * (i + 0.5), y, h, i)); }
+const bgOf = (id) => { k.grad(0, 0, W, H, ...BG[id]); };
+const ghosts = Array.from({ length: 6 }, () => ({ color: '#8E6CF5', face: [], fit: randomFit(rng) }));
+// Силуэт считается один раз: фильтры на холсте дорогие.
+function ghost(i) {
+  const g = ghosts[i]; if (g.img) return g.img;
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 400;
+  santa(x, 200, 380, 240, g, { noShadow: 1, t: 0 }); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#8C9CD0'; x.fillRect(0, 0, 400, 400); return (g.img = c);
+}
+const LAST = ['Позор семьи', 'Моет посуду', 'Зато живой'], FIRST = ['Красава', 'Царь стола', 'Легенда'], MIDDLE = ['Ну такое', 'Сойдёт', 'Участие засчитано', 'Мог бы и лучше'];
 
+function yard(q) {
+  const { b } = q;
+  q.grad(0, 0, W, 800, '#141046', '#7A3E9C'); for (let i = 0; i < 110; i++) q.circ((i * 193) % W, (i * 71) % 520, 1 + (i % 3), '#fff');
+  q.house(-40, 420, 420, 380, '#6F62A8', 0.55, 1); q.house(400, 500, 380, 300, '#A0628C', 0.6, 2); q.house(800, 450, 420, 350, '#5F6FB0', 0.5, 3); q.house(1240, 520, 330, 280, '#8E5BA6', 0.6, 4); q.house(1590, 440, 380, 360, '#6F62A8', 0.55, 5);
+  b.p('M-20 790 Q300 730 700 775 T1400 765 T1940 785 V1100 H-20Z', '#F3FAFF', 9); b.p('M-20 960 Q500 900 960 950 T1940 940 V1100 H-20Z', '#D3E6FA', 0);
+}
 const draw = {
   lobby() {
-    k.fill('#141B3C'); k.path('M0 800 Q480 690 960 780 T1920 750 V1080 H0Z', '#2B3358'); k.snow(); k.lights();
-    k.text('Горим,', 80, 250, 150, '#fff', { dela: 1 }); k.text('гости едут!', 80, 385, 150, '#FAC775', { dela: 1, w: 1180 });
-    drawQr(1370, 130, 400);
-    k.text(joinUrl.replace(/^https?:\/\//, '').replace(/\?.*/, ''), 1600, 750, 28, '#CECBF6', { align: 'center', w: 560 });
-    row(app.players, 1000, 215, (p, x, y, h, i) => {
-      ctx.globalAlpha = p.online ? 1 : 0.35; k.santa(p, x, y, h, { bob: p.online ? Math.sin(k.t * 4 + i) * 8 : 0 }); k.name(p, x, y + 40, 32, 280); ctx.globalAlpha = 1;
-      if (p.wins) { k.crown(x + 115, y - 110, 0.5); k.text(p.wins, x + 115, y - 60, 44, '#FAC775', { align: 'center', dela: 1 }); }
+    k.still('home', yard); k.firework(1180, 200, 0.2, 200); k.firework(980, 330, 0.7, 150); k.snow(80, 0.9); k.lights();
+    k.at(80, 210, 1, -0.03, () => { k.text('Горим,', 0, 0, 170, '#fff', { dela: 1, out: 1 }); k.text('гости едут!', 0, 160, 170, '#FFC83D', { dela: 1, out: 1 }); });
+    drawQr(1410, 110, 380);
+    k.taxi(((k.t * 130) % 2500) - 280, 778, 0.95);
+    const ps = [...app.players]; while (ps.length < 6) ps.push(null);
+    row(ps, 1000, 240, (p, x, y, h, i) => {
+      if (!p) { ctx.drawImage(ghost((i + Math.floor(k.t / 2)) % 6), x - 200, y - 380); k.title('?', x, y - 130, 90, '#fff'); return; }
+      ctx.globalAlpha = p.online ? 1 : 0.35; k.santa(p, x, y, h, { bob: emo(p.id) ? Math.sin(k.t * 16) * 34 : p.online ? Math.sin(k.t * 4 + i) * 9 : 0, arms: p.online && Math.sin(k.t * 1.3 + i * 2) > 0.6 ? 1 : 0, head: Math.sin(k.t * 2 + i) * 0.06 }); k.name(p, x, y + 42, 32, 270); ctx.globalAlpha = 1;
+      const e = emo(p.id); if (e) k.at(x, y - h - 40, pop((k.t - e.t) / 0.2), 0, () => k.bubble(SAY[e.n], 0, 0, { size: 40 })); else if (p.busy && p.online) k.bubble('Пишу гадости' + '.'.repeat(1 + Math.floor(k.t * 2) % 3), x, y - h - 40, { size: 28 });
+      if (p.wins) { k.crown(x + 110, y - 110, 0.5); k.title(p.wins, x + 110, y - 78, 46, '#FFC83D'); }
     });
   },
   intro() {
-    const m = app.match, id = m.order[m.idx], u = ease((k.t - app.t0) / 0.5);
-    k.fill(BG[id]); k.snow(40, '#ffffff66');
-    k.text(`Игра ${m.idx + 1} из ${m.order.length}`, 100 - (1 - u) * 300, 260, 48, '#FAC775', { bold: 1 });
-    const r = k.text(INFO[id].name, 100 - (1 - u) * 600, 400, 128, '#fff', { dela: 1, w: 900, lines: 3 });
-    k.text(INFO[id].rule, 100, 400 + r.h + 10, 52, '#fff', { w: 860, lines: 4 });
-    emblem(k, id, app.cast, 1440, 480 + (1 - u) * 500);
-    k.rect(100, 980, 1720 * Math.max(0, app.left / INTRO), 14, 7, '#FAC775');
+    const m = app.match, id = m.order[m.idx];
+    bgOf(id); k.rays(W / 2, 640, '#fff', 18, 0.1);
+    k.at(W / 2, 170, pop((k.t - app.t0) / 0.4), -0.015, () => k.title(INFO[id].name, 0, 0, 150, '#FFC83D', { w: 1650 }));
+    for (let i = 0; i < m.order.length; i++) k.circ(W / 2 + (i - (m.order.length - 1) / 2) * 52, 300, i === m.idx ? 17 : 12, i <= m.idx ? '#FFC83D' : '#ffffff55', 6);
+    comic(k, id, app.cast, app.t0);
+    k.rect(120, 1006, 1680, 26, 13, '#0005', 6); k.rect(120, 1006, 1680 * Math.max(0.01, app.left / INTRO), 26, 13, '#FFC83D', 6);
   },
-  game() { const g = app.game; k.fill(BG[g.id]); SCENES[g.id][0](k, g, P, app.scene); },
+  game() { const g = app.game; SCENES[g.id][0](k, g, P, app.scene); },
   score() {
-    const m = app.match, id = m.order[m.idx - 1], u = ease((k.t - app.t0 - 0.6) / 1.2), max = Math.max(6, ...Object.values(m.scores));
-    k.fill(BG[id]); k.lights(); k.text('Счёт партии', W / 2, 210, 84, '#fff', { align: 'center', dela: 1 });
-    row(m.ids.map(P), 960, 250, (p, x, y, h, i) => {
-      const val = app.prev[p.id] + (m.scores[p.id] - app.prev[p.id]) * u, hh = 30 + (val / max) * 360;
-      k.rect(x - 110, y - hh, 220, hh + 200, 18, p.color); k.text(Math.round(val), x, y + 70, 84, '#fff', { align: 'center', middle: 1, dela: 1 });
-      k.santa(p, x, y - hh, h, { arms: m.last[p.id] ? 1 : 0, bob: m.last[p.id] ? Math.sin(k.t * 7 + i) * 10 : 0 }); k.name(p, x, y - 10, 30, 190);
-      if (m.last[p.id]) k.text(`+${m.last[p.id]}`, x + 118, y - hh - 170, 64, '#FAC775', { dela: 1 });
+    const m = app.match, id = m.order[m.idx - 1], e = k.t - app.t0, u = ease((e - 0.5) / 1.1), all = Object.values(m.scores), top = Math.max(...all), low = Math.min(...all), max = Math.max(6, top);
+    bgOf(id); k.rays(W / 2, 500, '#fff', 18, 0.1); k.lights();
+    row(m.ids.map(P), 975, 290, (p, x, y, h, i) => {
+      const now = m.scores[p.id], val = app.prev[p.id] + (now - app.prev[p.id]) * u, hh = 130 + (val / max) * 300, w = 230, got = m.last[p.id];
+      if (now === top) k.glow(x, y - hh - 120, 330, '#FFE27A', 0.7);
+      k.rect(x - w / 2, y - hh, w, hh + 220, 18, p.color, 9); k.rect(x - w / 2 + 12, y - hh + 12, 26, hh + 180, 13, '#ffffff44'); k.title(Math.round(val), x, y + 34, 92, '#fff');
+      k.santa(p, x, y - hh, h, { arms: got ? 1 : 0, bob: got ? Math.sin(k.t * 8 + i) * 18 : 0, head: got ? 0 : 0.12, cool: now === top ? (e - 2) / 0.5 : 0 }); k.name(p, x, y - 34, 30, 200);
+      if (got && e > 0.5) k.at(x + 120, y - hh - 190, pop((e - 0.5) / 0.35), 0.1, () => k.title(`+${got}`, 0, 0, 86, '#FFC83D'));
+      if (e > 2.1) { const list = now === top ? FIRST : now === low ? LAST : MIDDLE; k.at(x, y - hh - h - 100, pop((e - 2.1 - i * 0.15) / 0.3), i % 2 ? 0.04 : -0.04, () => k.bubble(list[(i + m.idx) % list.length], 0, 0, { size: 36, w: 280, bg: now === top ? '#FFC83D' : '#fff' })); }
     });
   },
-  final() {
-    const m = app.last, win = app.winners.map(P), rest = m.ids.filter((id) => !app.winners.includes(id)).map(P);
-    k.fill('#141B3C'); k.path('M0 860 Q960 740 1920 860 V1080 H0Z', '#2B3358');
-    for (let i = 0; i < 90; i++) { ctx.save(); ctx.translate((i * 173) % W, (i * 97 + k.t * (90 + (i % 5) * 30)) % H); ctx.rotate(k.t * 2 + i); ctx.fillStyle = COLORS[i % 6]; ctx.fillRect(-9, -5, 18, 10); ctx.restore(); }
-    k.text(win.length > 1 ? 'Победила дружба' : `Партию забирает ${win[0].name}`, 80, 170, 96, '#FAC775', { dela: 1, w: 1250, lines: 2 });
-    const cw = Math.min(420, 1250 / win.length), hh = win.length > 3 ? 330 : 520;
-    win.forEach((p, i) => { const x = 700 + (i - (win.length - 1) / 2) * cw, b = Math.abs(Math.sin(k.t * 5 + i)) * 24; k.santa(p, x, 890, hh, { arms: 1, bob: b }); k.crown(x, 890 - hh * 1.03 - b, hh / 330); k.name(p, x, 945, 44, cw - 60); });
-    rest.forEach((p, i) => k.santa(p, 110 + i * 150 + (i > 1 ? 780 : 0), 1040, 170, { noShadow: 1 }));
-    drawQr(1430, 60, 250);
-    k.text('Побед за вечер', 1430, 560, 42, '#fff', { bold: 1 });
-    [...app.players].sort((a, b) => (b.wins ?? 0) - (a.wins ?? 0)).forEach((p, i) => { const y = 625 + i * 62; k.circ(1450, y, 18, p.color); k.text(p.name, 1486, y, 40, '#fff', { w: 290, middle: 1 }); k.text(p.wins ?? 0, 1840, y, 44, '#FAC775', { align: 'right', middle: 1, dela: 1 }); });
+  final() { // карточки игроков со званиями вечера
+    const m = app.last, e = k.t - app.t0, ids = [...m.ids].sort((a, z) => m.scores[z] - m.scores[a]), n = ids.length, cw = Math.min(400, 1860 / n), lowS = Math.min(...Object.values(m.scores)), win = new Set(app.winners);
+    k.grad(0, 0, W, H, '#7A3E9C', '#1A1147'); k.rays(W / 2, 520, '#FFC83D', 20, 0.18); k.confetti(110); k.lights();
+    k.at(W / 2, 170, pop(e / 0.4), -0.02, () => k.title(win.size > 1 ? 'Победила дружба!' : `${P(ids[0]).name} на троне!`, 0, 0, 130, '#FFC83D', { w: 1500 }));
+    ids.forEach((id, i) => {
+      const p = P(id), t = app.titles[id], u = pop((e - 0.5 - i * 0.25) / 0.4), w = win.has(id), cx = W / 2 + (i - (n - 1) / 2) * cw; if (u <= 0.02) return;
+      k.at(cx, 620 + (w ? -10 : 14), u * Math.min(1, cw / 370), (i % 2 ? 0.02 : -0.02) + Math.sin(k.t * 1.5 + i) * 0.01, () => {
+        k.rect(-160, -270, 340, 600, 24, '#0006'); k.rect(-172, -284, 344, 600, 24, w ? '#FFC83D' : '#fff', 10); k.rect(-150, -262, 300, 330, 14, p.color, 8); ctx.save(); ctx.beginPath(); ctx.rect(-146, -258, 292, 322); ctx.clip(); k.rays(0, -60, '#fff', 12, 0.3); k.santa(p, 0, 50, 270, { noShadow: 1, arms: w ? 1 : 0, bob: w ? Math.sin(k.t * 8) * 14 : 0, cool: w ? (e - 2.2) / 0.6 : 0, head: w ? 0 : 0.1 }); ctx.restore();
+        if (w) k.crown(0, -282, 0.75); k.text(p.name, 0, 108, 40, INK, { align: 'center', middle: 1, bold: 1, w: 300 }); k.text(t.name, 0, 176, 44, '#D61F45', { align: 'center', middle: 1, dela: 1, w: 310, lines: 2 });
+        k.text(`${t.unit}: ${t.n}`, 0, 246, 30, INK, { align: 'center', middle: 1, w: 300 }); k.text(`Очки ${m.scores[id]}   Победы ${p.wins ?? 0}`, 0, 288, 28, '#5B5670', { align: 'center', middle: 1, w: 310 });
+        if (!w && m.scores[id] === lowS && e > 2.6) k.at(0, -110, 1 + 1.5 * (1 - ease((e - 2.6) / 0.25)), -0.3, () => { k.b.r(-160, -44, 320, 88, 12, '#ffffffdd', 10, '#D61F45'); k.text('Моет посуду', 0, 0, 44, '#D61F45', { align: 'center', middle: 1, dela: 1, w: 290 }); });
+      });
+    });
+    k.at(W / 2, 1015, 1 + Math.sin(k.t * 4) * 0.03, 0, () => k.title(app.players.length < 6 ? `Ещё раз? Код ${app.room}` : 'Ещё раз?', 0, 0, 70, '#fff'));
   },
 };
 
@@ -218,7 +248,7 @@ function lobbyUi() {
   const L = app.phase === 'lobby', n = online().length, any = app.off.length < GAMES.length;
   $('lobby').hidden = !L;
   $('start').hidden = n < 3 || !any;
-  $('hint').textContent = !any ? 'Включи хотя бы одну игру' : n === 0 ? 'Наведите камеру телефона на QR' : n < 3 ? `За столом ${n}. Нужно хотя бы трое` : `За столом ${n}. Можно начинать`;
+  $('hint').textContent = !any ? 'Включи хотя бы одну игру' : n === 0 ? 'Камеру на QR!' : n < 3 ? `Нас ${n}. Ждём ещё ${3 - n}` : 'Лишнее можно выключить';
   for (const b of $('games').children) b.setAttribute('aria-pressed', !app.off.includes(b.dataset.g));
   $('b-pause').hidden = $('b-skip').hidden = L || app.phase === 'final';
   $('b-pause').textContent = app.paused ? 'Продолжить' : 'Пауза';
@@ -229,6 +259,7 @@ for (const g of GAMES) {
   b.onclick = () => { app.off = app.off.includes(g) ? app.off.filter((x) => x !== g) : [...app.off, g]; save(); lobbyUi(); };
   $('games').append(b);
 }
+$('start').textContent = 'Погнали!';
 $('start').onclick = startMatch;
 $('b-sound').onclick = () => { $('b-sound').textContent = toggle() ? 'Звук: есть' : 'Звук: нет'; };
 $('b-pause').onclick = () => { app.paused = !app.paused; lobbyUi(); push(); };
@@ -247,7 +278,7 @@ setInterval(() => { const now = performance.now(); let dt = Math.min(1500, now -
 let f0 = performance.now();
 (function frame(now) {
   k.t += Math.min(0.1, Math.max(0, (now - f0) / 1000)); f0 = now;
-  try { draw[app.phase](); } catch (e) { console.error('кадр', app.phase, e); }
+  try { draw[app.phase](); memes.draw(); } catch (e) { console.error('кадр', app.phase, e); }
   if (app.paused) { k.rect(0, 0, W, H, 0, '#000a'); k.text('Пауза', W / 2, H / 2, 200, '#fff', { align: 'center', middle: 1, dela: 1 }); }
   requestAnimationFrame(frame);
 })(performance.now());
