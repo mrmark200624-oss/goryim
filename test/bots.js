@@ -1,3 +1,5 @@
+import { steer, iceBot, hordeBot } from './brain.js';
+const TALK = { mon: ['Тёща из Сызрани', 'Утро 1 января'], food: ['Холодец', 'Шпрота'] };
 // Боты играют за телефоны стенда через настоящие кнопки. Запуск: table.html?bots=1
 const NAMES = ['Саня', 'Ленка Гроза Льда', 'Дима', 'Оля', 'Холодец', 'Гусь'];
 const ev = (w, el, type, x, y) => el.dispatchEvent(new w.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, clientX: x, clientY: y, isPrimary: true }));
@@ -23,9 +25,14 @@ export function bot(frame, i, tvw, soft = false) { // soft — боты посл
     const w = frame.contentWindow, d = w?.document, app = tvw()?.__app;
     if (!d?.body || !app) return;
     const $ = (s) => d.querySelector(s), all = (s) => [...d.querySelectorAll(s)], rnd = Math.random, g = app.game;
-    const next = $('.next');
+    const next = $('.next'), pid = app.players.findLast((p) => p.name === NAMES[i])?.id;
+    if (g?.coop && pid && g.phase !== 'write') { // в общих играх боты думают сами, их телефоны только показывают
+      if (g.pick?.who === pid && g.phase === 'pick') { if (rnd() < 0.04) press(w, all('.three3 .btn')[Math.floor(rnd() * 3)]); return; }
+      if (!w.mind) { w.mind = 1; setInterval(() => { const a = tvw()?.__app, q = a?.game; if (!q?.coop || a.paused || muted.has(i)) return; if (q.id === 'run') steer(q, pid); else if (q.id === 'ice') iceBot(q, pid, soft ? 0.5 : 0.8); else hordeBot(q, pid, soft ? 0.4 : 0.7); }, 25); } return;
+    }
     if (next) { // мастер: ник, случайный наряд, шутки
       if (next.dataset.done) return; next.dataset.done = 1;
+      const sk = $('.sketch'); if (sk) { line(w, sk, arc(0.5, 0.5, 0.36, 0, 6.3, 26)); press(w, all('.ink')[1 + (i % 4)]); all('.ink')[1 + (i % 4)].click(); line(w, sk, arc(0.36, 0.4, 0.07, 0, 6.3)); line(w, sk, arc(0.64, 0.4, 0.1, 0, 6.3)); line(w, sk, arc(0.5, 0.62, 0.2, 0.3, 2.8)); }
       const f = $('.face'), n = $('.dice') && $('.row input');
       if (f) { line(w, f, arc(0.33, 0.42, 0.07, 0, 6.3)); line(w, f, arc(0.67, 0.42, 0.11, 0, 6.3)); line(w, f, arc(0.5, 0.6, 0.2, 0.3, 2.8)); }
       else if ($('.rnd')) { n.value = NAMES[i]; n.dispatchEvent(new w.Event('input')); $('.rnd').click(); if (i === 0 && !w.drew) { w.drew = 1; setTimeout(() => { all('.tab')[1].click(); all('.thing')[0].click(); }, 500); return; } }

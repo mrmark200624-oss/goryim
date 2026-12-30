@@ -47,7 +47,7 @@ export function createHost({ room, mode, on }) {
         else if (m.ev === 'msg') map.get(m.cid)?.feed(m.d);
         else if (m.ev === 'close') { map.get(m.cid)?.drop(); map.delete(m.cid); }
       };
-      ws.onclose = () => { on.status('Связь с сервером пропала, подключаюсь…'); for (const c of map.values()) c.drop(); setTimeout(start, 1000); };
+      ws.onclose = (e) => { if (e.code === 4000) return on.status('Игра открыта в другой вкладке. Обнови страницу, чтобы вернуть её сюда'); on.status('Связь с сервером пропала, подключаюсь…'); for (const c of map.values()) c.drop(); setTimeout(start, 1000); };
     };
     start();
     return;

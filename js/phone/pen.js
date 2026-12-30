@@ -47,3 +47,15 @@ export function paper(send) {
   redraw();
   return { el: cv, ink: (i) => { ink = i; }, undo: () => { list.pop(); redraw(); send({ t: 'undo' }); }, clear: () => { list = []; redraw(); send({ t: 'clear' }); } };
 }
+
+// Квадратный листок для монстра или еды.
+export function sketch() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 600; cv.className = 'sketch'; cv.setAttribute('aria-label', 'Рисуй пальцем');
+  let list = [], ink = 0;
+  const redraw = () => { const c = cv.getContext('2d'); c.clearRect(0, 0, 600, 600); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(0, 0, 600, 600, 60); c.fill(); if (!list.length) { c.fillStyle = '#1c123055'; c.font = '800 46px Rubik, sans-serif'; c.textAlign = 'center'; c.fillText('Рисуй тут', 300, 315); } strokes(c, list, 0, 0, 600, 20); };
+  track(cv, {
+    can: () => list.length < 40 && list.reduce((n, s) => n + s.p.length, 0) < 1700,
+    start: (q) => { list.push({ c: ink, p: q }); redraw(); }, move: (q) => { const s = list.at(-1); if (s && s.p.length < 400 && far(s.p, q)) { s.p.push(...q); redraw(); } }, end: () => {},
+  });
+  redraw(); return { el: cv, get: () => list, ink: (i) => { ink = i; }, undo: () => { list.pop(); redraw(); } };
+}

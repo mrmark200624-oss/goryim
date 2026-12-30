@@ -4,7 +4,10 @@ import { MODULES } from '../js/games/index.js';
 import { Pools } from '../js/pools.js';
 import { BASE } from '../js/cards.js';
 import { seeded, pick, cleanText, cleanStrokes } from '../js/util.js';
-import { createMatch, applyResult, isOver, winners, placePoints, GAMES } from '../js/match.js';
+import { steer, iceBot, hordeBot } from './brain.js';
+import { ROOMS } from '../js/games/rooms.js';
+import { TWISTS } from '../js/games/run.js';
+import { TOGETHER, createMatch, applyResult, isOver, winners, placePoints, GAMES } from '../js/match.js';
 
 const ids = (n) => Array.from({ length: n }, (_, i) => 'p' + i);
 const make = (id, n, seed, pools = new Pools(BASE)) => {
@@ -15,6 +18,11 @@ const make = (id, n, seed, pools = new Pools(BASE)) => {
 // Игрок-бот делает случайные, но осмысленные ходы.
 function bot(g, p, rng) {
   const v = g.view(p);
+  if (g.coop) {
+    if (v.screen === 'write' && v.ask && rng() < 0.05) g.input(p, { t: 'write', i: v.i, text: 'Слово ' + p, art: [{ c: 1, p: [10, 10, 900, 900] }], trait: 'fat' });
+    if (v.screen === 'pick' && v.mine && !v.took && rng() < 0.05) g.input(p, { t: 'pick', id: pick(v.opts, rng).id });
+    if (g.id === 'run') steer(g, p); if (g.id === 'ice') iceBot(g, p, 0.7); if (g.id === 'horde') hordeBot(g, p, 0.6); return;
+  }
   if (g.id === 'grandpa' && rng() < 0.05) g.input(p, { t: 'hold', on: g.phase === 'awake' ? rng() < 0.1 : rng() < 0.8 });
   if (g.id === 'aura') {
     if (v.phase === 'farm' && rng() < 0.022) g.input(p, { t: 'pose', q: rng() < 0.2 ? 0 : 1 + Math.floor(rng() * 2) });
@@ -58,7 +66,7 @@ for (const id of GAMES) for (const n of [3, 4, 5, 6]) test(`${id}, игроко�
     const r = g.result();
     assert.equal(Object.keys(r).length, n);
     for (const v of Object.values(r)) assert.ok(Number.isInteger(v) && v >= 0 && v <= 3);
-    assert.ok(Math.max(...Object.values(r)) > 0 || id === 'none');
+    assert.ok(Math.max(...Object.values(r)) > 0 || g.coop);
   }
 });
 
@@ -166,7 +174,8 @@ test('фонк: колода без повторов подряд', async () => 
 
 test('партия из трёх: сначала те игры, что были реже', () => {
   const seen = {}; for (let s = 1; s <= 10; s++) { const m = createMatch(ids(3), GAMES, seeded(s), 3, seen); assert.equal(m.order.length, 3); for (const g of m.order) seen[g] = (seen[g] ?? 0) + 1; }
-  assert.deepEqual(Object.values(seen), [5, 5, 5, 5, 5, 5]);
+  const n = (l) => l.map((x) => seen[x] ?? 0); assert.deepEqual(n(TOGETHER).sort(), [6, 7, 7]); assert.ok(Math.max(...n(GAMES.filter((x) => !TOGETHER.includes(x)))) <= 2);
+  for (let s = 1; s <= 20; s++) { const m = createMatch(ids(3), ['run', 'ice', 'horde', 'battle', 'draw'], seeded(s), 3); assert.equal(m.order[0], 'run'); assert.ok(!TOGETHER.includes(m.order[1])); }
 });
 
 test('дроп находится там, где стало громко', async () => {
@@ -196,4 +205,37 @@ test('60 партий целиком', () => {
   }
   const avg = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
   console.log('среднее, с:', Object.fromEntries(Object.entries(times).map(([k, v]) => [k, avg(v)])), 'партия без заставок, мин:', (total / 60 / 60).toFixed(1));
+});
+
+for (const id of Object.keys(ROOMS)) test(`комната «${ROOMS[id].name}»: проходится втроём, вчетвером, впятером и вшестером`, () => {
+  for (const n of [3, 4, 5, 6]) {
+    let ok = 0;
+    for (let s = 1; s <= 8; s++) {
+      const g = MODULES.run.create({ players: ids(n), rng: seeded(s * 31), only: [id] }); g.tick(61000);
+      while (g.phase === 'ready' || g.phase === 'play') { for (const p of g.players) steer(g, p); g.tick(25); } ok += g.ok ? 1 : 0;
+    }
+    assert.ok(ok >= 7, `${id} n=${n}: ${ok} из 8`);
+  }
+});
+
+test('платформер: игроки не проваливаются друг в друга и в стены', () => {
+  for (const id of ['tower', 'box', 'lift', 'rope', 'bridge']) for (const n of [3, 6]) {
+    const g = MODULES.run.create({ players: ids(n), rng: seeded(7), only: [id] }); g.tick(61000); const rng = seeded(3);
+    while (g.phase === 'ready') g.tick(50);
+    for (let t = 0; t < 1200 && g.phase === 'play'; t++) {
+      for (const p of g.players) if (rng() < 0.08) { g.input(p, { t: 'joy', x: Math.floor(rng() * 3) - 1 }); g.input(p, { t: 'btn', on: rng() < 0.5 }); } g.tick(25);
+      for (const p of g.players) { const f = g.f[p]; if (f.st === 'live') for (const o of g.room.solids) if (o.on && !o.gate && !o.bridge && !o.lift) assert.ok(!(f.x < o.x + o.w - 1 && f.x + f.w > o.x + 1 && f.y < o.y + o.h - 1 && f.y + f.h > o.y + 1), `${id}: ${p} в стене`); }
+    }
+  }
+});
+
+test('свои шутки доходят до игры', () => {
+  const g = MODULES.horde.create({ players: ids(3), rng: seeded(2) });
+  for (const p of g.players) for (let i = 0; i < 2; i++) g.input(p, { t: 'write', i, text: `Имя ${p}`, art: [{ c: 2, p: [1, 1, 500, 500] }], trait: 'spit' });
+  assert.equal(g.phase, 'ready'); assert.ok(g.cast.some((m) => m.name.startsWith('Имя') && m.trait === 'spit' && m.art.length)); assert.ok(g.star.by, 'сначала монстры игроков');
+  const r = MODULES.run.create({ players: ids(4), rng: seeded(2) }); for (const p of r.players) for (let i = 0; i < 2; i++) r.input(p, { t: 'write', i, text: 'моё' }); assert.equal(r.phase, 'ready'); assert.ok([r.text.stuff, r.text.key, r.text.sign.text].every((x) => x === 'моё'));
+});
+
+test('комнаты за вечер не повторяются, пока не кончатся', () => {
+  const pools = new Pools(BASE), rng = seeded(4), a = pools.turn('room', Object.keys(ROOMS), 5, rng), b = pools.turn('room', Object.keys(ROOMS), 5, rng); assert.equal(new Set([...a, ...b]).size, 10);
 });

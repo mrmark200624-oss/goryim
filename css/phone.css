@@ -106,3 +106,12 @@ h1{font:400 min(34px,9cqh)/1.1 Dela,Rubik,sans-serif;text-wrap:balance}
 #net{position:fixed;inset:auto 0 0;background:#E24B4A;text-align:center;padding:8px;font-weight:800;z-index:9}
 @keyframes hit{0%,60%{background:#fff}}
 .flash{animation:hit .25s}
+/* общий пульт и «впиши своё» */
+.info{text-align:center;font-weight:800;min-height:1.3em}
+.lr{display:grid;grid-template-columns:1fr 1fr;gap:12px;touch-action:none;padding-bottom:8px}
+.lr span{display:grid;place-items:center;border-radius:28px;background:#ffffff26;font-size:min(64px,20cqh);box-shadow:0 8px 0 #0003;pointer-events:none}
+.lr span.on{background:#FFC83D;color:#1C1230;transform:translateY(6px);box-shadow:none}
+.solo{font-size:min(44px,6cqw);margin-bottom:8px}.mega{font-size:min(76px,10cqw);background:#FFC83D;color:#1C1230}.mega.on{background:#3DDC97}
+.sketch{height:92cqh;width:92cqh;max-width:46cqw;max-height:46cqw;margin:auto;display:block;touch-action:none;border-radius:10%}
+.traits{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}.traits .tab{padding:0 4px;font-size:14px}
+.three3{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding-bottom:6px}

@@ -5,7 +5,7 @@ import { INKS, santa } from './draw.js';
 import { WARDROBE, SLOTS, cleanFit, randomFit } from './fit.js';
 import { SAY } from './sfx.js';
 import { RANKS, CHARGE } from './games/aura.js';
-import { faceEditor, paper, turned, flat, inside } from './phone/pen.js';
+import { faceEditor, paper, sketch, turned, flat, inside } from './phone/pen.js';
 
 const q = new URLSearchParams(location.search);
 const app = document.getElementById('app'), netBar = document.getElementById('net');
@@ -172,7 +172,49 @@ function arenaOf(done, ready) {
   return { el, off: () => { alive = false; clearTimeout(timer); } };
 }
 
+// Общий пульт: слева ходить, справа одна кнопка. mode: 'lr' — только влево-вправо, 'joy' — во все стороны.
+let keysTo = null;
+function gamepad(mode, label, cls = '') {
+  let x = 0, y = 0, on = false, id = null, ox = 0, oy = 0, last = '', at = 0; const knob = h('i');
+  const flush = (force) => { const s = `${x.toFixed(2)},${y.toFixed(2)}`; if (s !== last || force) { last = s; send({ t: 'joy', x: +x.toFixed(2), y: +y.toFixed(2) }); } };
+  const L = h('span', {}, '◀'), R = h('span', {}, '▶'), show = () => { if (mode === 'lr') { L.classList.toggle('on', x < 0); R.classList.toggle('on', x > 0); } else knob.style.transform = `translate(${x * 40}px,${y * 40}px)`; };
+  const zone = mode === 'lr' ? h('div', { className: 'lr' }, L, R) : h('div', { className: 'joy' }, h('b', {}, knob));
+  const aim = (e) => { if (mode === 'lr') { const q = inside(zone, e)[0]; x = q < 0.5 ? -1 : 1; } else { const q = flat(e); x = (q[0] - ox) / 48; y = (q[1] - oy) / 48; const l = Math.hypot(x, y); if (l > 1) { ox += (x - x / l) * 48; oy += (y - y / l) * 48; x /= l; y /= l; } } show(); flush(); };
+  const stop = (e) => { if (e && e.pointerId !== id) return; id = null; x = y = 0; show(); flush(); };
+  zone.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; try { zone.setPointerCapture(id); } catch { /* ок */ } [ox, oy] = flat(e); if (mode === 'lr') { buzz(8); aim(e); } });
+  zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) aim(e); }); zone.addEventListener('pointerup', stop); zone.addEventListener('pointercancel', stop);
+  const press = (v) => { if (on === v) return; on = v; b.classList.toggle('on', v); if (v) buzz(12); send({ t: 'btn', on: v }); };
+  const b = h('button', { type: 'button', className: 'act solo ' + cls, onpointerdown: (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* ок */ } press(true); }, onpointerup: () => press(false), onpointercancel: () => press(false), onlostpointercapture: () => press(false), oncontextmenu: (e) => e.preventDefault() }, label);
+  const t = setInterval(() => { if (Date.now() - at > 380) { at = Date.now(); if (x || y) flush(true); if (on) send({ t: 'btn', on: true }); } }, 100);
+  keysTo = { dir: (a, z) => { x = a; y = z; show(); flush(); }, press };
+  return { el: h('div', { className: 'pad' }, zone, b), zone, btn: b, off: () => { clearInterval(t); keysTo = null; } };
+}
+const oneBtn = (label) => { const p = gamepad('lr', label, 'mega'); p.zone.remove(); p.el.style.gridTemplateColumns = '1fr'; return p; };
+const withPad = (make, tell) => (v) => { const p = make(v), info = h('p', { className: 'info' }), upd = (z) => { info.textContent = tell(z); }; upd(v); return { el: h('section', { className: 'scr lock' }, info, p.el), update: upd, off: p.off }; };
+const ROLE = { L: '◀ Влево', R: 'Вправо ▶', J: 'Прыжок' };
+
 const SCREENS = {
+  // Впиши своё: рисунок, слово и нрав монстра.
+  write: { key: (v) => 'w' + v.i, mount(v) {
+    const a = v.ask; if (!a) return scr('mid', hero(mem.pid, 'party', 260), h('p', { className: 'big' }, 'Записал! Ждём остальных'));
+    const f = field(a.ask, a.max, a.ideas, '', a.ph), art = a.draw ? sketch() : null; let trait = a.traits ? rnd(a.traits)[0] : null, sent = false;
+    const put = (text) => { if (sent) return; sent = true; send({ t: 'write', i: v.i, text, art: art?.get() ?? [], trait }); };
+    const done = h('button', { type: 'button', className: 'btn hot next', onclick: () => put(f.input.value.trim() || rnd(a.ideas)) }, 'Готово'), step = h('p', { className: 'dim' }, `${v.i + 1} из ${v.of}`);
+    const auto = setTimeout(() => { if (f.input.value.trim() || art?.get().length) put(f.input.value.trim() || rnd(a.ideas)); }, Math.max(500, deadline - performance.now() - 1500)), off = () => clearTimeout(auto);
+    if (!art) return { el: scr('mid', step, hero(mem.pid, 'yell', 210), h('p', { className: 'big' }, a.ask), f.el, done), off };
+    const inks = h('div', { className: 'inks' }); INKS.slice(0, 5).forEach((c, i) => { const b = h('button', { type: 'button', className: 'ink' + (i ? '' : ' on'), style: 'background:' + c, onclick: () => { art.ink(i); for (const x of inks.children) x.classList.toggle('on', x === b); } }); b.setAttribute('aria-label', 'Цвет ' + (i + 1)); inks.append(b); });
+    inks.append(h('button', { type: 'button', className: 'btn line small', onclick: art.undo }, 'Назад'));
+    const tr = a.traits && h('div', { className: 'traits' }, ...a.traits.map(([id, name]) => { const b = h('button', { type: 'button', className: 'tab' + (id === trait ? ' on' : ''), onclick: () => { trait = id; for (const x of tr.children) x.classList.toggle('on', x === b); } }, name); return b; }));
+    return { el: h('section', { className: 'scr two' }, h('div', { className: 'lft half' }, art.el), h('div', { className: 'rgt' }, h('p', { className: 'big' }, a.ask), inks, f.el, tr, done)), off };
+  } },
+  pick: { key: (v) => (v.took ?? '') + v.who + v.mine, mount(v) {
+    if (v.took) return scr('mid', hero(mem.pid, 'party', 250), h('p', { className: 'big' }, v.took), h('p', {}, 'Взял!'));
+    if (!v.mine) return scr('mid', hero(v.who, 'yell', 230), h('p', { className: 'big' }, `${nick(v.who)} выбирает подлянку`), ...v.opts.map((o) => h('p', { className: 'tag' }, o.name)));
+    return scr('lock', h('p', { className: 'big', style: 'text-align:center' }, v.each ? 'Бери подарок!' : 'Больше всех косяков у тебя. Мсти!'), h('div', { className: 'three3' }, ...v.opts.map((o, i) => tap(o.name, () => send({ t: 'pick', id: o.id }), 'word pad' + (i + 1), { style: fit(o.name, 24, 3) }))));
+  } },
+  run: { stable: 1, key: (v) => (v.role ? 'r' + v.role : 'p'), mount: withPad((v) => (ROLE[v.role] ? oneBtn(ROLE[v.role]) : gamepad('lr', 'Прыжок', 'ball')), (z) => (z.phase === 'over' ? (z.ok ? 'Прошли!' : 'Не успели…') : z.phase === 'ready' ? z.rule : z.st === 'in' ? 'Ты дома. Ори на остальных!' : z.st === 'dead' ? 'Упал! Сейчас вернёшься' : z.role ? 'Это твоя единственная кнопка' : z.oops ? `Косяков: ${z.oops}` : z.rule)) },
+  ice: { stable: 1, mount: withPad(() => gamepad('joy', 'Лёд', 'ball'), (z) => (z.phase === 'over' ? (z.ok ? 'Всё съели!' : 'Не вышло…') : z.frozen ? 'Ты ледышка! Зови на помощь' : 'Собирай еду, морозь врагам путь')) },
+  horde: { stable: 1, mount: withPad(() => gamepad('joy', 'Огонь'), (z) => (z.phase === 'over' ? (z.ok ? 'Отбились!' : 'Ёлку съели…') : z.down ? 'Ты лежишь! Зови на помощь' : `Жизней: ${z.life}. Держи «Огонь»`)) },
   lobby: { stable: 1, mount(v) {
     const start = tap('', () => send({ t: 'start' }), 'hot start'), line = h('p', { className: 'dim' });
     const el = scr('mid', hero(mem.pid, 'idle', 210), h('p', { className: 'tag' }, mem.name ?? ''), board(), line, start,
@@ -277,7 +319,7 @@ const SCREENS = {
     return { el: scr('lock', info, h('div', { className: 'pad' }, joy, h('div', { className: 'acts' }, act('Снежок', 'ball', 'ball'), push))), update, off: () => clearInterval(t) };
   } },
 };
-const BG = { aura: '#3A1280', grandpa: '#26215C', bomb: '#04342C', draw: '#3C3489', kitchen: '#712B13', battle: '#0C447C' };
+const BG = { run: '#1F6FC4', ice: '#1B5E8C', horde: '#14532D', write: '#5A2A8C', pick: '#8C1F4B', aura: '#3A1280', grandpa: '#26215C', bomb: '#04342C', draw: '#3C3489', kitchen: '#712B13', battle: '#0C447C' };
 
 function bar(life) {
   const left = Math.max(1, deadline - performance.now()), i = h('i');
@@ -324,6 +366,9 @@ let wide = 0;
 document.addEventListener('click', () => { if (wide > 2 || document.fullscreenElement || !matchMedia('(pointer:coarse)').matches || !document.documentElement.requestFullscreen) return; wide++; document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); });
 // Клавиши для игры с компьютера.
 const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }, held = new Set();
+const padDir = () => { let x = 0, y = 0; for (const c of held) { x += KEYS[c][0]; y += KEYS[c][1]; } keysTo?.dir(Math.sign(x), Math.sign(y)); };
+addEventListener('keydown', (e) => { if (!keysTo || step !== null || e.repeat) return; if (e.code === 'Space' || (e.code === 'ArrowUp' && view?.screen === 'run')) { e.preventDefault(); keysTo.press(true); } else if (KEYS[e.code]) { held.add(e.code); padDir(); } });
+addEventListener('keyup', (e) => { if (!keysTo) return; if (e.code === 'Space' || (e.code === 'ArrowUp' && view?.screen === 'run')) keysTo.press(false); else if (held.delete(e.code)) padDir(); });
 addEventListener('keydown', (e) => { if (view?.screen !== 'battle' || step !== null || e.repeat) return; if (KEYS[e.code]) held.add(e.code); else if (e.code === 'Space') { e.preventDefault(); send({ t: 'ball' }); } else if (e.code === 'ShiftLeft' || e.code === 'KeyE') send({ t: 'push' }); });
 addEventListener('keyup', (e) => held.delete(e.code)); addEventListener('blur', () => held.clear());
 

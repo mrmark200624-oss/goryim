@@ -2,7 +2,7 @@ import qrcode from '../vendor/qrcode.mjs';
 import { createHost, detectNet } from './net.js';
 import { BASE, LIMITS } from './cards.js';
 import { Pools } from './pools.js';
-import { GAMES, createMatch, applyResult, isOver, winners } from './match.js';
+import { GAMES, RETIRED, createMatch, applyResult, isOver, winners } from './match.js';
 import { MODULES, INFO } from './games/index.js';
 import { COLORS, INK, santa } from './draw.js';
 import { cleanText, cleanStrokes, pick, shuffle } from './util.js';
@@ -23,10 +23,10 @@ const newRoom = () => Array.from({ length: 5 }, () => pick([...'ABCDEFGHKLMNPRST
 const app = {
   room: /^[A-Z]{5}$/.test(params.get('r') ?? '') ? params.get('r') : saved.room ?? newRoom(),
   players: (saved.players ?? []).map((p) => ({ ...p, online: false })),
-  off: saved.off ?? [], size: saved.size === 6 ? 6 : 3, seen: saved.seen ?? {}, own: [], match: Date.now() - (saved.at ?? 0) < 7.2e6 ? saved.match ?? null : null, pools: new Pools(BASE, saved.pools),
+  off: saved.v === 2 ? saved.off ?? [] : [...RETIRED], size: saved.size === 9 ? 9 : 3, seen: saved.seen ?? {}, own: [], match: Date.now() - (saved.at ?? 0) < 7.2e6 ? saved.match ?? null : null, pools: new Pools(BASE, saved.pools),
   phase: 'lobby', left: 0, game: null, scene: {}, paused: false, played: saved.played ?? 0, emote: {},
 };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), room: app.room, players: app.players, off: app.off, size: app.size, seen: app.seen, match: app.match, pools: app.pools.dump(), played: app.played })); } catch { /* память браузера закрыта: играем без сохранения */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ v: 2, at: Date.now(), room: app.room, players: app.players, off: app.off, size: app.size, seen: app.seen, match: app.match, pools: app.pools.dump(), played: app.played })); } catch { /* память браузера закрыта: играем без сохранения */ } };
 const P = (id) => app.players.find((p) => p.id === id) ?? { id, name: 'гость', color: '#888', face: [], fit: cleanFit(), taunt: 'Эй!' };
 const online = () => app.players.filter((p) => p.online);
 const leader = () => online()[0]?.id ?? null;
@@ -114,8 +114,9 @@ const on = {
 
 // ---------- Ход партии ----------
 // Своя песня у каждой игры, звучит с заставки.
-const VOL = { lobby: 0.4, draw: 0.3, grandpa: 0.6, aura: 0.45, score: 0.45, final: 0.55 };
-function song(id) { if (id === 'aura') nextSong(); bgm(id, { vol: VOL[id] ?? 0.42, restart: true }); }
+const SONG = { run: 'kitchen', ice: 'grandpa', horde: 'bomb' };
+const VOL = { run: 0.34, ice: 0.5, horde: 0.38, lobby: 0.4, draw: 0.3, grandpa: 0.6, aura: 0.45, score: 0.45, final: 0.55 };
+function song(id) { if (id === 'aura') nextSong(); bgm(SONG[id] ?? id, { vol: VOL[id] ?? 0.42, restart: true }); }
 function go(phase, ms) { memes.clear(); if (phase === 'intro') song(app.match.order[app.match.idx]); else if (phase !== 'game') song(phase); app.phase = phase; app.left = ms; app.t0 = k.t; lobbyUi(); push(); }
 function startMatch() {
   if (app.phase !== 'lobby' && app.phase !== 'final') return;
@@ -132,7 +133,7 @@ function startGame() {
   go('game', 0); save();
 }
 function endGame(skip) {
-  const id = app.match.order[app.match.idx]; app.seen[id] = (app.seen[id] ?? 0) + 1;
+  const id = app.match.order[app.match.idx], g = app.game; app.team = g?.coop && !skip ? { stars: g.stars(), oops: g.oops, saves: g.saves ?? {}, kills: g.kills ?? {} } : null; app.seen[id] = (app.seen[id] ?? 0) + 1;
   app.prev = { ...app.match.scores };
   app.match = applyResult(app.match, skip ? {} : app.game.result());
   app.game = null; play.score(); save(); go('score', SCORE);
@@ -149,6 +150,7 @@ function events() {
   const x = { buzz, t: k.t, game: g, clear: () => memes.clear(), meme: (type, id, o) => memes.add(type, P(id), o), stat: (id, key) => { const p = P(id); (p.st ??= {})[key] = (p.st[key] ?? 0) + 1; } };
   for (const e of g.events.splice(0)) SCENES[g.id][1](e, app.scene, P, x);
 }
+let pushed = 0;
 function tick(dt) {
   if (app.paused || app.phase === 'lobby' || app.phase === 'final') return;
   if (app.phase === 'game') {
@@ -156,7 +158,7 @@ function tick(dt) {
     g.tick(dt);
     if (Math.ceil(g.left / 1000) !== sec && ((g.phase === 'ready' && g.left < 3000) || (g.id === 'bomb' && g.phase === 'live') || (['play', 'choose', 'draw'].includes(g.phase) && g.left < 5000 && g.left > 0))) play.tick();
     events();
-    if (g.done) endGame(); else push();
+    if (g.done) endGame(); else if (performance.now() - pushed > 45) { pushed = performance.now(); push(); }
     return;
   }
   app.left -= dt;
@@ -186,6 +188,11 @@ function ghost(i) {
   const g = ghosts[i]; if (g.img) return g.img;
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 400;
   santa(x, 200, 380, 240, g, { noShadow: 1, t: 0 }); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#8C9CD0'; x.fillRect(0, 0, 400, 400); return (g.img = c);
+}
+// После общей игры — кто как себя показал.
+function teamWord(id, i) {
+  const t = app.team, top = (o) => { const v = o[id] ?? 0; return v > 0 && v === Math.max(...Object.values(o)) ? v : 0; };
+  return top(t.saves) ? `Спас друзей: ${t.saves[id]}` : top(t.oops) ? `Главный косяк: ${t.oops[id]}` : top(t.kills) ? `Уложил ${t.kills[id]}` : t.oops[id] ? `Косяков: ${t.oops[id]}` : ['Ни одного косяка', 'Чистая работа'][i % 2];
 }
 const LAST = ['Позор семьи', 'Моет посуду', 'Зато живой'], FIRST = ['Красава', 'Царь стола', 'Легенда'], MIDDLE = ['Ну такое', 'Сойдёт', 'Участие засчитано', 'Мог бы и лучше'];
 
@@ -221,13 +228,14 @@ const draw = {
   score() {
     const m = app.match, id = m.order[m.idx - 1], e = k.t - app.t0, u = ease((e - 0.5) / 1.1), all = Object.values(m.scores), top = Math.max(...all), low = Math.min(...all), max = Math.max(6, top);
     bgOf(id); k.rays(W / 2, 500, '#fff', 18, 0.1); k.lights();
+    if (app.team) for (let i = 0; i < 3; i++) k.at(W / 2 + (i - 1) * 150, 120, pop((e - 0.3 - i * 0.3) / 0.3) * 1.5, (i - 1) * 0.12, () => k.b.p('M0 -42 L11 -13 L42 -11 L16 7 L26 38 L0 19 L-26 38 L-16 7 L-42 -11 L-11 -13Z', i < app.team.stars ? '#FFC83D' : '#0006', 7));
     row(m.ids.map(P), 975, 290, (p, x, y, h, i) => {
       const now = m.scores[p.id], val = app.prev[p.id] + (now - app.prev[p.id]) * u, hh = 130 + (val / max) * 300, w = 230, got = m.last[p.id];
       if (now === top) k.glow(x, y - hh - 120, 330, '#FFE27A', 0.7);
       k.rect(x - w / 2, y - hh, w, hh + 220, 18, p.color, 9); k.rect(x - w / 2 + 12, y - hh + 12, 26, hh + 180, 13, '#ffffff44'); k.title(Math.round(val), x, y + 34, 92, '#fff');
       k.santa(p, x, y - hh, h, { arms: got ? 1 : 0, bob: got ? Math.sin(k.t * 8 + i) * 18 : 0, head: got ? 0 : 0.12, cool: now === top ? (e - 2) / 0.5 : 0 }); k.name(p, x, y - 34, 30, 200);
       if (got && e > 0.5) k.at(x + 120, y - hh - 190, pop((e - 0.5) / 0.35), 0.1, () => k.title(`+${got}`, 0, 0, 86, '#FFC83D'));
-      if (e > 2.1) { const list = now === top ? FIRST : now === low ? LAST : MIDDLE; k.at(x, y - hh - h - 100, pop((e - 2.1 - i * 0.15) / 0.3), i % 2 ? 0.04 : -0.04, () => k.bubble(list[(i + m.idx) % list.length], 0, 0, { size: 36, w: 280, bg: now === top ? '#FFC83D' : '#fff' })); }
+      if (e > 2.1) { const list = now === top ? FIRST : now === low ? LAST : MIDDLE, said = app.team ? teamWord(p.id, i) : list[(i + m.idx) % list.length]; k.at(x, y - hh - h - 100, pop((e - 2.1 - i * 0.15) / 0.3), i % 2 ? 0.04 : -0.04, () => k.bubble(said, 0, 0, { size: 36, w: 280, bg: now === top ? '#FFC83D' : '#fff' })); }
     });
   },
   final() { // карточки игроков со званиями вечера
@@ -251,20 +259,21 @@ function lobbyUi() {
   const L = app.phase === 'lobby', n = online().length, any = app.off.length < GAMES.length;
   $('lobby').hidden = !L;
   $('start').hidden = n < 3 || !any;
-  $('size').textContent = app.size === 3 ? 'Партия: 3 игры, минут 15' : 'Партия: все игры, минут 30';
+  $('size').textContent = app.size === 3 ? 'Партия: 3 игры, минут 15' : `Партия: все включённые (${GAMES.length - app.off.length})`;
   $('credit').hidden = !L; $('hint').className = any && n >= 3 ? 'ok' : '';
   $('hint').textContent = !any ? 'Включи хотя бы одну игру' : n === 0 ? 'Камеру на QR!' : n < 3 ? `Нас ${n}. Ждём ещё ${3 - n}` : 'Лишнее можно выключить';
-  for (const b of $('games').children) b.setAttribute('aria-pressed', !app.off.includes(b.dataset.g));
+  for (const b of $('games').querySelectorAll('[data-g]')) b.setAttribute('aria-pressed', !app.off.includes(b.dataset.g));
   $('b-pause').hidden = $('b-skip').hidden = L || app.phase === 'final';
   $('b-pause').textContent = app.paused ? 'Продолжить' : 'Пауза';
 }
 for (const g of GAMES) {
   const b = document.createElement('button');
-  b.type = 'button'; b.dataset.g = g; b.textContent = INFO[g].name;
+  b.type = 'button'; b.dataset.g = g; b.textContent = INFO[g].name; if (INFO[g].coop) b.className = 'co';
   b.onclick = () => { app.off = app.off.includes(g) ? app.off.filter((x) => x !== g) : [...app.off, g]; save(); lobbyUi(); };
-  $('games').append(b);
+  $('games').append(b); if (RETIRED.includes(g)) b.classList.add('old');
 }
-$('size').onclick = () => { app.size = app.size === 3 ? 6 : 3; save(); lobbyUi(); };
+{ const b = document.createElement('button'); b.type = 'button'; b.className = 'more'; b.textContent = 'Старые игры…'; b.onclick = () => $('games').classList.toggle('all'); $('games').append(b); }
+$('size').onclick = () => { app.size = app.size === 3 ? 9 : 3; save(); lobbyUi(); };
 $('start').textContent = 'Погнали!';
 $('start').onclick = startMatch;
 $('b-sound').onclick = () => { $('b-sound').textContent = toggle() ? 'Звук: есть' : 'Звук: нет'; };
@@ -301,7 +310,8 @@ const awake = () => navigator.wakeLock?.request('screen').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') awake(); }); awake();
 
 let prev = performance.now();
-setInterval(() => { const now = performance.now(); let dt = Math.min(1500, now - prev) * speed; prev = now; for (; dt > 0; dt -= 50) tick(Math.min(50, dt)); }, 25);
+function pump() { const now = performance.now(); let dt = Math.min(1500, now - prev) * speed; prev = now; for (; dt > 0; dt -= 50) tick(Math.min(50, dt)); }
+setInterval(pump, 25); // и перед каждым кадром, чтобы движение не дёргалось
 let f0 = performance.now();
 // Слабый ноутбук: если картинка дёргается, рисуем в 720p.
 let slow = 0, seen = 0;
@@ -311,6 +321,7 @@ function quality(ms) {
   if (seen >= 150) { if (slow > 75) { $('cv').width = 1280; $('cv').height = 720; } slow = seen = 0; }
 }
 (function frame(now) {
+  pump();
   quality(now - f0); const z = $('cv').width / W; ctx.setTransform(z, 0, 0, z, 0, 0);
   k.t += Math.min(0.1, Math.max(0, (now - f0) / 1000)); f0 = now;
   try { draw[app.phase](); memes.draw(); } catch (e) { console.error('кадр', app.phase, e); }

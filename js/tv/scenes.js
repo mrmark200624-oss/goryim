@@ -7,8 +7,9 @@ import { GOAL, RANKS, FARM, CHARGE, rankOf } from '../games/aura.js';
 import { DRAW, HINT } from '../games/draw.js';
 import { WAVES } from '../games/kitchen.js';
 import { LIMIT, NIGHTS } from '../games/grandpa.js';
+import { COOP_BG, COOP_SCENES, COOP_COMIC, COOP_FRAMES } from './coop.js';
 
-export const BG = { battle: ['#1C5FB8', '#0B2C6B'], draw: ['#5A46C8', '#2A1F78'], kitchen: ['#B23A1E', '#5E1A12'], bomb: ['#123B66', '#0B1D3E'], grandpa: ['#5B3A8C', '#2B1B55'], aura: ['#6A1FB0', '#1B0A3C'] };
+export const BG = { ...COOP_BG, battle: ['#1C5FB8', '#0B2C6B'], draw: ['#5A46C8', '#2A1F78'], kitchen: ['#B23A1E', '#5E1A12'], bomb: ['#123B66', '#0B1D3E'], grandpa: ['#5B3A8C', '#2B1B55'], aura: ['#6A1FB0', '#1B0A3C'] };
 const cx = W / 2;
 const count = (k, g, y = 480) => {
   if (g.phase !== 'ready' || g.left > 3000) return;
@@ -352,10 +353,11 @@ const onAura = (e, s, P, x) => {
   if (e.k === 'over') { x.clear(); if (e.p) { play.drop(9); play.adam(); x.meme('edit', e.p, { text: 'Тру Адам', dur: 2.6, sound: 0 }); x.stat(e.p, 'adam'); x.buzz(e.p, 600); } else play.bad(); }
 };
 
-export const SCENES = { battle: [battle, onBattle], draw: [drawing, onDrawing], kitchen: [kitchen, onKitchen], bomb: [bomb, onBomb], grandpa: [grandpa, onGrandpa], aura: [aura, onAura] };
+export const SCENES = { ...COOP_SCENES, battle: [battle, onBattle], draw: [drawing, onDrawing], kitchen: [kitchen, onKitchen], bomb: [bomb, onBomb], grandpa: [grandpa, onGrandpa], aura: [aura, onAura] };
 
 // ---------- Правила комиксом: три кадра, по одному слову ----------
 const COMIC = {
+  ...COOP_COMIC,
   battle: ['Беги', 'Кидай', 'Топи'], draw: ['Выбери слово', 'Рисуй', 'Все угадывают'], kitchen: ['Води пальцем', 'Лови еду', 'Беги от трубы'], bomb: ['Крикни слово', 'Кидай', 'Бабах'], grandpa: ['Держи: крадись', 'Проснулся: замри', 'Ешь'],
   aura: ['Делай позы', 'Могай', 'Тру Адам'],
 };
@@ -373,6 +375,7 @@ export function comic(k, id, ps, t0) {
 }
 const joy = (k, dx, btn) => { k.circ(0, 20, 56, '#ffffff44'); k.circ(dx * 34, 20, 30, '#fff', 6); if (btn) k.text(btn, 0, -80, 34, '#fff', { align: 'center', middle: 1, dela: 1, w: 160, lines: 2 }); };
 const FRAMES = {
+  ...COOP_FRAMES,
   battle: [
     (k, A) => { const d = Math.sin(k.t * 3); k.santa(A, 110 + d * 70, 170, 330, { walk: k.t * 1.5, rot: d * 0.1 }); k.phone(-160, 20, 0.95, '#2F8FF0', () => joy(k, d)); k.fist(-160 + d * 34, 130, 0.9); },
     (k, A, B) => { const u = (k.t * 1.1) % 1; k.santa(A, -150, 170, 320, { arms: u < 0.3 ? 1 : 0.2 }); k.santa(B, 160, 170, 320, { rot: u > 0.75 ? 0.3 : 0, dizzy: u > 0.75 ? k.t : 0 }); if (u < 0.78) k.circ(-90 + u * 300, 10 - Math.sin(u * 3) * 50, 30, '#fff', 7); },

@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Витрина</title><link rel="stylesheet" href="../css/fonts.css"><style>body{margin:0;background:#222;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}canvas{width:100%}</style>
+<script type="module">
+// Все комнаты и общие игры в разгаре: ?game=run|ice|horde&n=4
+import { MODULES } from '../js/games/index.js'; import { ROOMS } from '../js/games/rooms.js'; import { TWISTS } from '../js/games/run.js'; import { seeded } from '../js/util.js'; import { SCENES } from '../js/tv/scenes.js'; import { kit } from '../js/tv/kit.js'; import { COLORS } from '../js/draw.js'; import { randomFit } from '../js/fit.js'; import { steer, iceBot, hordeBot } from './brain.js';
+const q = new URLSearchParams(location.search), n = +(q.get('n') ?? 4), rng = seeded(5), ids = Array.from({ length: n }, (_, i) => 'p' + i), pl = Object.fromEntries(ids.map((id, i) => [id, { id, name: ['Саня', 'Ленка Гроза', 'Дима', 'Оля', 'Холодец', 'Гусь'][i], color: COLORS[i], face: [], fit: randomFit(rng), taunt: 'Эй' }])), P = (id) => pl[id];
+await Promise.all(['400 40px Dela', '800 40px Rubik'].map((f) => document.fonts.load(f, 'Аа')));
+const game = q.get('game') ?? 'run', x = { t: 0, buzz() {}, stat() {}, meme() {}, clear() {} };
+const circle = (a, b, r, c) => ({ c, p: Array.from({ length: 40 }, (_, i) => Math.round(i % 2 ? b + r * Math.sin(i * 0.17) : a + r * Math.cos((i + 1) * 0.17))) });
+function shot(g, bot, until, warm = 1500) {
+  const cv = document.createElement('canvas'); cv.width = 1920; cv.height = 1080; document.body.append(cv); const k = kit(cv.getContext('2d')), s = {}; x.game = g; let t = 0, left = warm;
+  while (t < 240000 && left > 0) { if (g.phase !== 'write') for (const p of ids) bot(g, p, 0.6); g.tick(25); t += 25; k.t += 0.025; x.t = k.t; for (const e of g.events.splice(0)) SCENES[g.id][1](e, s, P, x); if (until(g, t)) left -= 25; if (left < 700) SCENES[g.id][0](k, g, P, s); if (g.done) break; } SCENES[g.id][0](k, g, P, s);
+}
+const wr = (g) => ids.forEach((p, i) => { for (let j = 0; j < 2; j++) g.input(p, { t: 'write', i: j, text: ['Тёща', 'Налоговая', 'Пьяный гном', 'Ипотека', 'Будильник', 'Кринж'][(i + j) % 6], art: [circle(500, 500, 380, i % 4 + 1), circle(360, 420, 60, 0), circle(640, 420, 90, 0), circle(500, 680, 120, 1)], trait: ['fast', 'fat', 'spit', 'split'][i % 4] }); });
+if (game === 'run') { const w = MODULES.run.create({ players: ids, rng }); shot(w, steer, () => true, 300); Object.keys(ROOMS).forEach((id, i) => { const g = MODULES.run.create({ players: ids, rng: seeded(i + 3), only: [id] }); if (i % 3 === 1) g.tw = TWISTS[i % TWISTS.length]; wr(g); shot(g, steer, (z) => z.phase === 'play' && z.room.t > (+q.get('at') || 2500), 800); }); }
+else { const st = game === 'ice' ? [(z) => z.phase === 'ready', (z) => z.phase === 'play' && z.time < 78000, (z) => z.phase === 'pick', (z) => z.round === 3 && z.phase === 'play' && z.time < 80000, (z) => z.phase === 'over'] : [(z) => z.phase === 'ready', (z) => z.phase === 'live' && z.t > 6000, (z) => z.phase === 'gift', (z) => z.round === 4 && z.phase === 'live' && z.t > 9000, (z) => z.round === 6 && z.phase === 'ready', (z) => z.round === 6 && z.phase === 'live' && z.t > 5000, (z) => z.done || (z.round === 6 && z.phase === 'over')]; for (const f of st) { const g = MODULES[game].create({ players: ids, rng: seeded(11) }); wr(g); shot(g, game === 'ice' ? iceBot : hordeBot, f, 900); } }
+document.title = 'готово';
+</script>

@@ -1,4 +1,4 @@
-import { pick } from './util.js';
+import { pick, shuffle } from './util.js';
 
 // Колода карточек: сначала свои, потом готовые, без повторов, пока не кончатся.
 export class Pools {
@@ -32,6 +32,13 @@ export class Pools {
     const c = pick(list, rng);
     this.used.add(this.#key(kind, c));
     return c;
+  }
+
+  // Несколько вещей из списка: сначала те, которых за вечер ещё не было.
+  turn(kind, list, n, rng) {
+    const key = (x) => kind + '#' + x, fresh = shuffle(list.filter((x) => !this.used.has(key(x))), rng), old = shuffle(list.filter((x) => this.used.has(key(x))), rng);
+    if (fresh.length < n) for (const x of list) this.used.delete(key(x));
+    const out = [...fresh, ...old].slice(0, n); for (const x of out) this.used.add(key(x)); return shuffle(out, rng);
   }
 
   // Случайная карточка без отметки «использована».

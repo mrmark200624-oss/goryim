@@ -43,7 +43,7 @@ new WebSocketServer({ server, path: '/ws', maxPayload: 256 * 1024 }).on('connect
   ws.on('error', () => ws.close());
 
   if (q.get('role') === 'host') {
-    room.host?.close();
+    room.host?.close(4000, 'другая вкладка');
     room.host = ws;
     for (const cid of room.clients.keys()) toHost({ ev: 'open', cid });
     ws.on('message', (raw) => {
