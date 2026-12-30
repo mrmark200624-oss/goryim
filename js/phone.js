@@ -220,7 +220,7 @@ function bar(life) {
   return h('div', { className: 'bar' }, i);
 }
 // Размер букв на кнопке по самому длинному слову, чтобы слова не рвались.
-const fit = (t) => `font-size:min(23px,calc((50vw - 48px)/${Math.max(...t.split(' ').map((x) => x.length)) * 0.7}))`;
+const fit = (t) => `font-size:min(32px,calc((50vw - 52px)/${Math.max(...t.split(' ').map((x) => x.length)) * 0.7}))`;
 
 function render(force) {
   if (view?.screen === 'full') step = null;
