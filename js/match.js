@@ -3,6 +3,7 @@ import { shuffle } from './util.js';
 export const GAMES = ['run', 'ice', 'horde', 'battle', 'draw', 'aura', 'kitchen', 'bomb', 'grandpa'];
 export const TOGETHER = ['run', 'ice', 'horde']; // играют все вместе
 export const RETIRED = ['aura', 'kitchen', 'bomb', 'grandpa']; // друзьям надоели: выключены, но включить можно
+export const MIN = 2; // меньше игроков партию не начинают
 const PLACE = [3, 2, 1];
 
 // Очки по местам. При равенстве все получают очки более высокого места.

@@ -3,8 +3,10 @@ import { clamp, pick, range, shuffle, seeded } from '../util.js';
 import { writer, picker } from './write.js';
 import { ROOMS, F, PW, PH } from './rooms.js';
 
-export const N_ROOMS = 6, LIMIT = 100000;
+export const N_ROOMS = 6, LIMIT = 160000;
 const V = 400, G = 2600, J = 905, STEP = 1000 / 120;
+// «Один на всех» (giant) в партию не идёт: на живой игре 31.12 никто не понял, почему у него одна кнопка.
+export const PLAY = Object.keys(ROOMS).filter((id) => id !== 'giant');
 export const TWISTS = [
   { id: 'ice', name: 'Каток вместо пола' }, { id: 'moon', name: 'Гравитация как на Луне' }, { id: 'flip', name: 'Лево и право наоборот' }, { id: 'dark', name: 'Свет вырубило' },
   { id: 'drunk', name: 'Экран после третьего тоста' }, { id: 'fast', name: 'Все на энергетиках' }, { id: 'wind', name: 'Ветер в харю' },
@@ -21,7 +23,7 @@ const xo = (a, b) => a.x < b.x + b.w - 0.01 && a.x + a.w > b.x + 0.01, yo = (a, 
 export function create({ players, rng, cards, only }) {
   const g = { id: 'run', coop: 1, players, done: false, events: [], online: {}, phase: '', left: 0, f: {}, oops: {}, round: 0, rounds: N_ROOMS, won: 0, tw: null, text: {}, time: LIMIT, room: null, saw: null };
   for (const p of players) { g.online[p] = true; g.oops[p] = 0; g.f[p] = { p, jx: 0, want: 0, btn: false }; }
-  const list = only ?? cards?.turn?.('room', Object.keys(ROOMS), N_ROOMS, rng) ?? shuffle(Object.keys(ROOMS), rng).slice(0, N_ROOMS);
+  const list = only ?? cards?.turn?.('room', PLAY, N_ROOMS, rng) ?? shuffle(PLAY, rng).slice(0, N_ROOMS);
   g.list = list; g.rounds = list.length;
   const on = () => players.filter((p) => g.online[p]);
   const say = (k) => { const own = g.book.filter((b) => b.k === k), a = ASKS.find((q) => q.k === k); return own.length ? pick(own, rng) : { text: pick(a.ideas, rng), by: null }; };
@@ -32,7 +34,7 @@ export function create({ players, rng, cards, only }) {
   function ready() {
     g.round++; seed = Math.floor(rng() * 1e9); g.flip = rng() < 0.5; g.time = LIMIT;
     g.text = { stuff: say('stuff').text, key: say('key').text, sign: say('sign') };
-    g.phase = 'ready'; g.left = 4200; load(); g.events.push({ k: 'room' });
+    g.phase = 'ready'; g.left = 8000; load(); g.events.push({ k: 'room' });
   }
   function load() {
     const id = list[g.round - 1], n = Math.max(1, on().length), r = ROOMS[id].build(n, seeded(seed));
@@ -181,7 +183,7 @@ export function create({ players, rng, cards, only }) {
     }
     if (on().length && on().every((p) => g.f[p].st === 'in')) over(true);
   }
-  function over(ok) { if (g.phase !== 'play') return; if (ok) g.won++; g.ok = ok; g.phase = 'over'; g.left = 3200; g.events.push({ k: 'over', ok }); }
+  function over(ok) { if (g.phase !== 'play') return; if (ok) g.won++; g.ok = ok; g.phase = 'over'; g.left = 5000; g.events.push({ k: 'over', ok }); }
 
   function choose() { // подлянку на следующую комнату выбирает тот, кто больше всех лажал
     const l = on(); if (!l.length) return ready(); const worst = Math.max(...l.map((p) => g.oops[p] - (g.was?.[p] ?? 0))), who = pick(l.filter((p) => g.oops[p] - (g.was?.[p] ?? 0) === worst), rng);
@@ -210,7 +212,7 @@ export function create({ players, rng, cards, only }) {
     }
     g.left -= dt; if (g.left > 0) return;
     if (g.phase === 'ready') { g.phase = 'play'; g.acc = 0; g.events.push({ k: 'go' }); }
-    else if (g.phase === 'over') { if (g.round >= g.rounds) g.done = true; else choose(); }
+    else if (g.phase === 'over') { if (g.round >= g.rounds) g.done = true; else ready(); }
     else if (g.phase === 'pick') chosen(pick(g.pick.opts, rng));
   };
   g.stars = () => (g.won >= g.rounds - 1 && g.won > 0 ? 3 : g.won >= g.rounds / 2 ? 2 : g.won ? 1 : 0);

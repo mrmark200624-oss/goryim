@@ -2,7 +2,7 @@ import qrcode from '../vendor/qrcode.mjs';
 import { createHost, detectNet } from './net.js';
 import { BASE, LIMITS } from './cards.js';
 import { Pools } from './pools.js';
-import { GAMES, RETIRED, createMatch, applyResult, isOver, winners } from './match.js';
+import { GAMES, RETIRED, createMatch, applyResult, isOver, winners, MIN } from './match.js';
 import { MODULES, INFO } from './games/index.js';
 import { COLORS, INK, santa } from './draw.js';
 import { cleanText, cleanStrokes, pick, shuffle } from './util.js';
@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const ctx = $('cv').getContext('2d'), k = kit(ctx), memes = createMemes(k), rng = Math.random;
 const speed = Number(params.get('speed')) || 1; // только для проверки
-const KEY = 'goryim-tv', INTRO = 9000, SCORE = 8000, FULL = 6;
+const KEY = 'goryim-tv', INTRO = 60000, SCORE = 14000, FULL = 6;
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } })();
 const newRoom = () => Array.from({ length: 5 }, () => pick([...'ABCDEFGHKLMNPRSTUVWXYZ'], rng)).join('');
@@ -42,7 +42,7 @@ function viewFor(id) {
   if (!inMatch(id)) return { screen: 'wait' };
   if (app.paused) return { screen: 'pause' };
   const m = app.match;
-  if (app.phase === 'intro') return { screen: 'intro', game: m.order[m.idx], no: m.idx + 1, of: m.order.length };
+  if (app.phase === 'intro') return { screen: 'intro', game: m.order[m.idx], no: m.idx + 1, of: m.order.length, ok: app.got.has(id) };
   if (app.phase === 'score') return { screen: 'score', game: m.order[m.idx - 1], got: m.last[id] ?? 0, total: m.scores[id] ?? 0 };
   return app.game.view(id);
 }
@@ -105,6 +105,7 @@ const on = {
     const id = links.get(c);
     if (!id) return;
     if (m.t === 'sfx') { const e = app.emote[id]; if (typeof m.n === 'string' && canPlay(m.n) && app.phase !== 'game' && !(e && k.t - e.t < 0.6)) { app.emote[id] = { n: m.n, t: k.t }; sfx(m.n); } }
+    else if (m.t === 'got') { if (app.phase === 'intro' && inMatch(id)) { app.got.add(id); push(); } }
     else if (m.t === 'busy') P(id).busy = !!m.on;
     else if (m.t === 'cards') { addCards(P(id), m.cards); save(); }
     else if (m.t === 'start') { if (id === leader()) startMatch(); }
@@ -121,10 +122,11 @@ function go(phase, ms) { memes.clear(); if (phase === 'intro') song(app.match.or
 function startMatch() {
   if (app.phase !== 'lobby' && app.phase !== 'final') return;
   const ids = online().map((p) => p.id), games = GAMES.filter((g) => !app.off.includes(g));
-  if (ids.length < 3 || !games.length) return;
+  if (ids.length < MIN || !games.length) return;
   app.match = createMatch(ids, games, rng, app.size, app.seen); app.paused = false; save(); play.start(); intro();
 }
-function intro() { app.cast = shuffle(app.match.ids, rng).map(P); go('intro', INTRO); setTimeout(play.intro, 300); }
+const need = () => app.match.ids.filter((id) => P(id).online), ready = () => need().filter((id) => app.got.has(id)).length;
+function intro() { app.got = new Set(); app.cast = shuffle(app.match.ids, rng).map(P); go('intro', INTRO); setTimeout(play.intro, 300); }
 function startGame() {
   const m = app.match;
   app.scene = {};
@@ -162,6 +164,7 @@ function tick(dt) {
     return;
   }
   app.left -= dt;
+  if (app.phase === 'intro' && need().length && ready() === need().length) app.left = 0;
   if (app.left <= 0) app.phase === 'intro' ? startGame() : next();
 }
 
@@ -192,7 +195,7 @@ function ghost(i) {
 // После общей игры — кто как себя показал.
 function teamWord(id, i) {
   const t = app.team, top = (o) => { const v = o[id] ?? 0; return v > 0 && v === Math.max(...Object.values(o)) ? v : 0; };
-  return top(t.saves) ? `Спас друзей: ${t.saves[id]}` : top(t.oops) ? `Главный косяк: ${t.oops[id]}` : top(t.kills) ? `Уложил ${t.kills[id]}` : t.oops[id] ? `Косяков: ${t.oops[id]}` : ['Ни одного косяка', 'Чистая работа'][i % 2];
+  return top(t.saves) ? `Спас друзей: ${t.saves[id]}` : top(t.oops) ? `Самый невезучий, неудач: ${t.oops[id]}` : top(t.kills) ? `Уложил ${t.kills[id]}` : t.oops[id] ? `Неудач: ${t.oops[id]}` : ['Ни одного косяка', 'Чистая работа'][i % 2];
 }
 const LAST = ['Позор семьи', 'Моет посуду', 'Зато живой'], FIRST = ['Красава', 'Царь стола', 'Легенда'], MIDDLE = ['Ну такое', 'Сойдёт', 'Участие засчитано', 'Мог бы и лучше'];
 
@@ -222,7 +225,7 @@ const draw = {
     k.at(W / 2, 170, pop((k.t - app.t0) / 0.4), -0.015, () => k.title(INFO[id].name, 0, 0, 150, '#FFC83D', { w: 1650 }));
     for (let i = 0; i < m.order.length; i++) k.circ(W / 2 + (i - (m.order.length - 1) / 2) * 52, 300, i === m.idx ? 17 : 12, i <= m.idx ? '#FFC83D' : '#ffffff55', 6);
     comic(k, id, app.cast, app.t0);
-    k.rect(120, 1006, 1680, 26, 13, '#0005', 6); k.rect(120, 1006, 1680 * Math.max(0.01, app.left / INTRO), 26, 13, '#FFC83D', 6);
+    k.text(`Прочитал — нажми «Понял» на телефоне. Готовы: ${ready()} из ${need().length}`, W / 2, 1030, 46, '#fff', { align: 'center', bold: 1 });
   },
   game() { const g = app.game; SCENES[g.id][0](k, g, P, app.scene); },
   score() {
@@ -258,12 +261,12 @@ const draw = {
 function lobbyUi() {
   const L = app.phase === 'lobby', n = online().length, any = app.off.length < GAMES.length;
   $('lobby').hidden = !L;
-  $('start').hidden = n < 3 || !any;
+  $('start').hidden = n < MIN || !any;
   $('size').textContent = app.size === 3 ? 'Партия: 3 игры, минут 15' : `Партия: все включённые (${GAMES.length - app.off.length})`;
-  $('credit').hidden = !L; $('hint').className = any && n >= 3 ? 'ok' : '';
-  $('hint').textContent = !any ? 'Включи хотя бы одну игру' : n === 0 ? 'Камеру на QR!' : n < 3 ? `Нас ${n}. Ждём ещё ${3 - n}` : 'Лишнее можно выключить';
+  $('credit').hidden = !L; $('hint').className = any && n >= MIN ? 'ok' : '';
+  $('hint').textContent = !any ? 'Включи хотя бы одну игру' : n === 0 ? 'Камеру на QR!' : n < MIN ? `Нас ${n}. Ждём ещё ${MIN - n}` : 'Лишнее можно выключить';
   for (const b of $('games').querySelectorAll('[data-g]')) b.setAttribute('aria-pressed', !app.off.includes(b.dataset.g));
-  $('b-pause').hidden = $('b-skip').hidden = L || app.phase === 'final';
+  $('b-menu').hidden = L; $('b-pause').hidden = $('b-skip').hidden = L || app.phase === 'final';
   $('b-pause').textContent = app.paused ? 'Продолжить' : 'Пауза';
 }
 for (const g of GAMES) {
@@ -301,6 +304,8 @@ $('own').onclick = () => { if (!app.own.length) { $('files').value = ''; $('file
 $('files').onchange = async () => { const l = await useOwn($('files').files); if (l.length) idb('readwrite', (s) => s.put(l.map((o) => new File([o.data], o.name + '.mp3')), 'own')).catch(() => {}); };
 idb('readonly', (s) => s.get('own')).then((l) => l?.length && useOwn(l)).catch(() => {});
 $('b-full').onclick = () => { document.fullscreenElement ? document.exitFullscreen() : $('stage').parentElement.requestFullscreen?.(); };
+// Партия бросается, люди и имена остаются: снова выбор игр.
+$('b-menu').onclick = () => { hush(false); app.paused = false; app.game = null; app.match = null; app.scene = {}; app.team = null; save(); go('lobby', 0); };
 $('b-new').onclick = () => { if (confirm('Начать новый вечер? Игроки, карточки и счёт сотрутся.')) { localStorage.removeItem(KEY); location.replace(location.pathname); } };
 let hide = 0;
 addEventListener('mousemove', () => { $('bar').classList.add('show'); clearTimeout(hide); hide = setTimeout(() => $('bar').classList.remove('show'), 2500); });

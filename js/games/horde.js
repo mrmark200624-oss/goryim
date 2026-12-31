@@ -15,7 +15,7 @@ export function create({ players, rng }) {
   let uid = 0;
   function cast() { const own = g.book.filter((b) => b.k === 'mon'), extra = shuffle(ASKS[0].ideas, rng).map((text, i) => ({ text, art: [], trait: TRAITS[i % 4][0], by: null })); g.cast = [...shuffle(own, rng), ...extra].slice(0, Math.max(5, own.length)).map((b) => ({ name: b.text || 'Безымянный', art: b.art, trait: b.trait, by: b.by })); g.cries = [...g.book.filter((b) => b.k === 'cry').map((b) => b.text), ...ASKS[1].ideas].filter(Boolean).slice(0, 6); }
   function ready() {
-    g.round++; g.phase = 'ready'; g.left = 4200; g.shots = []; g.spits = []; g.mobs = []; const n = Math.max(1, on().length), last = g.round === WAVES;
+    g.round++; g.phase = 'ready'; g.left = 8000; g.shots = []; g.spits = []; g.mobs = []; const n = Math.max(1, on().length), last = g.round === WAVES;
     g.star = g.cast[(g.round - 1) % g.cast.length]; g.line = pick(g.cries, rng); g.queue = []; g.boss = null;
     const known = g.cast.slice(0, g.round), count = last ? 8 + n * 4 : 6 + n * 2.5 + g.round * (2 + n * 1.2);
     for (let i = 0; i < count; i++) g.queue.push({ m: rng() < 0.55 ? g.star : pick(known, rng), at: 600 + (i / count) * (19000 + g.round * 1500) + range(rng, 0, 500) }); if (last) g.queue.push({ m: g.star, at: 1200, boss: 1 });
@@ -62,8 +62,8 @@ export function create({ players, rng }) {
     g.spits = g.spits.filter((q) => q.left > 0); g.mobs = g.mobs.filter((b) => !b.dead);
     if (g.tree <= 0) { g.tree = 0; return over(false); } if (!g.mobs.length && !g.queue.length) { g.won++; over(true); }
   }
-  function over(ok) { g.ok = ok; g.phase = 'over'; g.left = ok && g.round < WAVES ? 2000 : 4500; g.spits = []; g.events.push({ k: 'over', ok }); }
-  function gifts() { g.phase = 'gift'; g.left = 9000; g.offer = {}; g.took = {}; for (const p of players) g.offer[p] = shuffle(GIFTS.filter((q) => q.id !== 'tree' || g.tree < 80), rng).slice(0, 3); g.events.push({ k: 'gifts' }); }
+  function over(ok) { g.ok = ok; g.phase = 'over'; g.left = ok && g.round < WAVES ? 4000 : 6000; g.spits = []; g.events.push({ k: 'over', ok }); }
+  function gifts() { g.phase = 'gift'; g.left = 20000; g.offer = {}; g.took = {}; for (const p of players) g.offer[p] = shuffle(GIFTS.filter((q) => q.id !== 'tree' || g.tree < 80), rng).slice(0, 3); g.events.push({ k: 'gifts' }); }
   function take(p, id) { const o = g.offer[p]?.find((q) => q.id === id); if (!o || g.took[p]) return; g.took[p] = o; const f = g.f[p]; f.up[id] = (f.up[id] ?? 0) + 1; if (id === 'heart') { f.max++; f.life = f.max; } else f.life = Math.min(f.max, f.life + 1); if (id === 'tree') g.tree = Math.min(100, g.tree + 25); g.events.push({ k: 'took', p }); if (on().every((q) => g.took[q])) g.left = Math.min(g.left, 1300); }
 
   g.input = (p, m) => {

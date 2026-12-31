@@ -65,7 +65,7 @@ function battle(k, g, P, s) {
   const lo = g.lastOut;
   if (lo && lo.t < 3000) k.bubble(lo.by ? P(lo.by).taunt : 'Я сам!', cx, 190, { tail: false, size: 58, w: 1100 });
   if (g.phase === 'over' && g.champ) { k.rays(bx(g.f[g.champ].x), by(g.f[g.champ].y) - 80, '#FFC83D', 14, 0.25); k.santa(P(g.champ), bx(g.f[g.champ].x), by(g.f[g.champ].y), 330, { arms: 1, bob: Math.sin(k.t * 9) * 30, cool: (4500 - g.left) / 700 }); }
-  if (g.phase === 'ready') { k.title(`Раунд ${g.round}`, cx, 270, 84, '#fff'); k.at(cx, 390, pop((4000 - g.left) / 350), -0.03, () => k.title(g.tw.name, 0, 0, 140, '#FFC83D', { w: 1700 })); }
+  if (g.phase === 'ready') { k.title(`Раунд ${g.round}`, cx, 270, 84, '#fff'); k.at(cx, 390, pop((7000 - g.left) / 350), -0.03, () => k.title(g.tw.name, 0, 0, 140, '#FFC83D', { w: 1700 })); }
   count(k, g, 660);
 }
 const onBattle = (e, s, P, x) => {

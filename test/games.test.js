@@ -50,7 +50,7 @@ function play(g, rng, hook = () => {}) {
     for (const p of g.players) if (g.online[p]) bot(g, p, rng);
     g.tick(50); t += 50; hook(t);
     g.events.length = 0;
-    assert.ok(t < 900000, g.id + ' зависла');
+    assert.ok(t < 1300000, g.id + ' зависла');
   }
   return t;
 }
@@ -59,7 +59,7 @@ test('места и равенство', () => {
   assert.deepEqual(placePoints({ a: 5, b: 5, c: 1, d: 0 }), { a: 3, b: 3, c: 1, d: 0 });
 });
 
-for (const id of GAMES) for (const n of [3, 4, 5, 6]) test(`${id}, игроков ${n}: доходит до конца, очки 0…3`, () => {
+for (const id of GAMES) for (const n of [2, 3, 4, 5, 6]) test(`${id}, игроков ${n}: доходит до конца, очки 0…3`, () => {
   for (let s = 1; s <= 15; s++) {
     const { g, rng } = make(id, n, s * 77);
     play(g, rng);
@@ -73,7 +73,7 @@ for (const id of GAMES) for (const n of [3, 4, 5, 6]) test(`${id}, игроко�
 for (const id of GAMES) test(`${id}: все молчат, один пропал — не зависает`, () => {
   const { g } = make(id, 4, 5);
   let t = 0;
-  while (!g.done) { g.tick(50); t += 50; if (t === 6000) g.setOnline('p1', false); assert.ok(t < 900000); }
+  while (!g.done) { g.tick(50); t += 50; if (t === 6000) g.setOnline('p1', false); assert.ok(t < 1300000); }
   assert.equal(Object.keys(g.result()).length, 4);
 });
 
@@ -207,8 +207,8 @@ test('60 партий целиком', () => {
   console.log('среднее, с:', Object.fromEntries(Object.entries(times).map(([k, v]) => [k, avg(v)])), 'партия без заставок, мин:', (total / 60 / 60).toFixed(1));
 });
 
-for (const id of Object.keys(ROOMS)) test(`комната «${ROOMS[id].name}»: проходится втроём, вчетвером, впятером и вшестером`, () => {
-  for (const n of [3, 4, 5, 6]) {
+for (const id of Object.keys(ROOMS)) test(`комната «${ROOMS[id].name}»: проходится вдвоём, втроём, вчетвером, впятером и вшестером`, () => {
+  for (const n of [2, 3, 4, 5, 6]) {
     let ok = 0;
     for (let s = 1; s <= 8; s++) {
       const g = MODULES.run.create({ players: ids(n), rng: seeded(s * 31), only: [id] }); g.tick(61000);
