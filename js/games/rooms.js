@@ -21,7 +21,7 @@ export const ROOMS = {
   plates: { name: 'Кто держит кнопки?', rule: 'Все стоят на кнопках, один бежит', build(n) {
     const c = Math.max(1, Math.min(n - 1, 4)), gate = S(1330, F - 420, 60, 420, { gate: 1 }), solids = [floor(0, 1920), gate], plates = [];
     if (n === 1) gate.on = false;
-    for (let i = 0; i < c; i++) { const x = 440 + i * 215, up = i % 2; if (up) solids.push(S(x - 25, F - 128, 160, 34)); plates.push(plate(x, up ? F - 128 : F)); }
+    for (let i = 0; i < c; i++) { const x = 440 + i * 215, up = i % 2; if (up) solids.push(S(x - 25, F - 128, 160, 34, { shelf: 1 })); plates.push(plate(x, up ? F - 128 : F)); }
     const last = plate(1520); plates.push(last);
     return { solids, plates, hold: c, key: key(1640, F - 130), door: door(1770), tick() { if (last.down) last.latch = true; gate.sinking = last.latch || plates.slice(0, c).every((q) => q.down); } };
   } },

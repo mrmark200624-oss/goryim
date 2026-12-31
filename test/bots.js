@@ -39,6 +39,7 @@ export function bot(frame, i, tvw, soft = false) { // soft — боты посл
       else $('.dice').click();
       setTimeout(() => next.isConnected && next.click(), 900); return;
     }
+    if ($('.gotit')) { if (rnd() < 0.05) press(w, $('.gotit')); return; }
     if (rnd() < 0.006 && $('.board')) { press(w, all('.board .btn')[Math.floor(rnd() * 10)]); return; }
     if ($('.arena')) { if (rnd() < 0.034) w.__pose?.(rnd() < (soft ? 0.25 : 0.1) ? 0 : rnd() < 0.5 ? 1 : 2); if (!$('.mogs.off') && rnd() < (soft ? 0.02 : 0.05)) { const l = all('.mog'); press(w, l[Math.floor(rnd() * l.length)]); } return; }
     const rail = $('.rail');

@@ -2,7 +2,7 @@
 import { clamp, pick, shuffle } from '../util.js';
 import { writer, picker } from './write.js';
 
-export const CW = 17, CH = 9, LEVELS = 4, LIMIT = 85000, HEARTS = 3;
+export const CW = 17, CH = 9, LEVELS = 4, LIMIT = 130000, HEARTS = 3;
 export const EXTRA = [{ id: 'more', name: 'Ещё один враг' }, { id: 'fast', name: 'Враги после кофе' }, { id: 'slip', name: 'Пол намылили' }, { id: 'dark', name: 'Свет вырубило' }, { id: 'run', name: 'Еда убегает' }];
 export const ASKS = [
   { k: 'food', ask: 'Нарисуй еду. Её будут собирать все', ph: 'Как называется?', max: 20, draw: 1, ideas: ['Холодец', 'Вчерашний оливье', 'Мандарин с пола', 'Бабушкин пирожок', 'Шпрота', 'Последняя котлета'] },
@@ -19,7 +19,7 @@ export function create({ players, rng }) {
 
   function ready(again) {
     if (!again) { g.round++; g.kinds = shuffle(own('food'), rng).slice(0, 3); for (const text of ASKS[0].ideas) if (g.kinds.length < 3 && !g.kinds.some((q) => q.text === text)) g.kinds.push({ text, art: [], by: null }); g.faces = shuffle(own('foe'), rng); }
-    g.phase = 'ready'; g.left = again ? 2600 : 4200; g.wave = 0; g.time = LIMIT; build(); g.events.push({ k: 'level' });
+    g.phase = 'ready'; g.left = again ? 5000 : 8000; g.wave = 0; g.time = LIMIT; build(); g.events.push({ k: 'level' });
   }
   function build() { // узор симметричный, проходы есть всегда: лёд ломается
     g.cell = Array.from({ length: CH }, () => Array(CW).fill(0)); const mid = (CW - 1) / 2;
@@ -78,7 +78,7 @@ export function create({ players, rng }) {
     if (on().length && on().every((p) => g.f[p].ice)) return over(false);
     if ((g.time -= dt) <= 0) over(false);
   }
-  function over(ok) { g.ok = ok; if (ok) g.won++; else g.hearts--; g.phase = 'over'; g.left = 3000; g.events.push({ k: 'over', ok }); }
+  function over(ok) { g.ok = ok; if (ok) g.won++; else g.hearts--; g.phase = 'over'; g.left = 5000; g.events.push({ k: 'over', ok }); }
   function choose() { const l = on(); if (!l.length) return ready(); const m = Math.max(...l.map((p) => g.oops[p])); g.pick = picker(g, pick(l.filter((p) => g.oops[p] === m), rng), shuffle(EXTRA.filter((e) => e.id === 'more' || !g.extra.includes(e.id)), rng).slice(0, 3)); g.phase = 'pick'; g.left = 9000; }
   const chosen = (o) => { g.extra = [...g.extra.slice(-1), o.id]; g.events.push({ k: 'twist' }); ready(); };
 
@@ -96,7 +96,7 @@ export function create({ players, rng }) {
     if (g.phase === 'play') { for (const p of players) { const f = g.f[p]; f.seen = (f.seen ?? 0) + dt; if (f.seen > 1200) f.jx = f.jy = 0; } for (let l = clamp(dt, 0, 250); l > 0 && g.phase === 'play'; l -= 16) play(Math.min(16, l)); return; }
     g.left -= dt; if (g.left > 0) return;
     if (g.phase === 'ready') { g.phase = 'play'; g.events.push({ k: 'go' }); }
-    else if (g.phase === 'over') { if (!g.ok && g.hearts > 0) ready(true); else if (g.hearts <= 0 || g.round >= LEVELS) g.done = true; else choose(); }
+    else if (g.phase === 'over') { if (!g.ok && g.hearts > 0) ready(true); else if (g.hearts <= 0 || g.round >= LEVELS) g.done = true; else ready(); }
     else if (g.phase === 'pick') chosen(pick(g.pick.opts, rng));
   };
   g.stars = () => (g.won >= LEVELS ? 3 : g.won >= 2 ? 2 : g.won ? 1 : 0);

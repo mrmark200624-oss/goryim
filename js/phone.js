@@ -1,6 +1,7 @@
 import { createClient, detectNet } from './net.js';
 import { BASE, TAUNTS, NICKS, LIMITS } from './cards.js';
 import { INFO } from './games/index.js';
+import { MIN } from './match.js';
 import { INKS, santa } from './draw.js';
 import { WARDROBE, SLOTS, cleanFit, randomFit } from './fit.js';
 import { SAY } from './sfx.js';
@@ -72,7 +73,10 @@ function field(label, max, ideas, value = '', ph = '') {
   // Клавиатура выезжает вертикально, поэтому на повёрнутой странице спрашиваем системным окном.
   input.addEventListener('pointerdown', (e) => { if (!turned()) return; e.preventDefault(); setTimeout(() => { const v = prompt(label, input.value); if (v !== null) { input.value = v.trim().slice(0, max); input.dispatchEvent(new Event('input')); } }, 0); });
   input.setAttribute('aria-label', label);
-  const dice = h('button', { type: 'button', className: 'dice', onclick: () => { input.value = rnd(ideas); } });
+  const dice = h('button', { type: 'button', className: 'dice', onclick: () => { input.value = made = rnd(ideas); input.dispatchEvent(new Event('input')); } });
+  // Кубик стоит рядом с полем и легко задевается пальцем: пока вписано своё, он спрятан.
+  let made = ''; const guard = () => { dice.hidden = !!input.value.trim() && input.value !== made; };
+  input.addEventListener('input', guard); guard();
   dice.innerHTML = DICE; dice.setAttribute('aria-label', 'Придумай за меня');
   return { el: h('div', { className: 'row' }, input, dice), input };
 }
@@ -210,22 +214,22 @@ const SCREENS = {
   pick: { key: (v) => (v.took ?? '') + v.who + v.mine, mount(v) {
     if (v.took) return scr('mid', hero(mem.pid, 'party', 250), h('p', { className: 'big' }, v.took), h('p', {}, 'Взял!'));
     if (!v.mine) return scr('mid', hero(v.who, 'yell', 230), h('p', { className: 'big' }, `${nick(v.who)} выбирает подлянку`), ...v.opts.map((o) => h('p', { className: 'tag' }, o.name)));
-    return scr('lock', h('p', { className: 'big', style: 'text-align:center' }, v.each ? 'Бери подарок!' : 'Больше всех косяков у тебя. Мсти!'), h('div', { className: 'three3' }, ...v.opts.map((o, i) => tap(o.name, () => send({ t: 'pick', id: o.id }), 'word pad' + (i + 1), { style: fit(o.name, 24, 3) }))));
+    return scr('lock', h('p', { className: 'big', style: 'text-align:center' }, v.each ? 'Бери подарок!' : 'Выбирай!'), h('div', { className: 'three3' }, ...v.opts.map((o, i) => tap(o.name, () => send({ t: 'pick', id: o.id }), 'word pad' + (i + 1), { style: fit(o.name, 24, 3) }))));
   } },
-  run: { stable: 1, key: (v) => (v.role ? 'r' + v.role : 'p'), mount: withPad((v) => (ROLE[v.role] ? oneBtn(ROLE[v.role]) : gamepad('lr', 'Прыжок', 'ball')), (z) => (z.phase === 'over' ? (z.ok ? 'Прошли!' : 'Не успели…') : z.phase === 'ready' ? z.rule : z.st === 'in' ? 'Ты дома. Ори на остальных!' : z.st === 'dead' ? 'Упал! Сейчас вернёшься' : z.role ? 'Это твоя единственная кнопка' : z.oops ? `Косяков: ${z.oops}` : z.rule)) },
+  run: { stable: 1, key: (v) => (v.role ? 'r' + v.role : 'p'), mount: withPad((v) => (ROLE[v.role] ? oneBtn(ROLE[v.role]) : gamepad('lr', 'Прыжок', 'ball')), (z) => (z.phase === 'over' ? (z.ok ? 'Прошли!' : 'Не успели…') : z.phase === 'ready' ? z.rule : z.st === 'in' ? 'Ты дома. Ори на остальных!' : z.st === 'dead' ? 'Упал! Сейчас вернёшься' : z.role ? 'Это твоя единственная кнопка' : z.oops ? `Упал раз: ${z.oops}` : z.rule)) },
   ice: { stable: 1, mount: withPad(() => gamepad('joy', 'Лёд', 'ball'), (z) => (z.phase === 'over' ? (z.ok ? 'Всё съели!' : 'Не вышло…') : z.frozen ? 'Ты ледышка! Зови на помощь' : 'Собирай еду, морозь врагам путь')) },
   horde: { stable: 1, mount: withPad(() => gamepad('joy', 'Огонь'), (z) => (z.phase === 'over' ? (z.ok ? 'Отбились!' : 'Ёлку съели…') : z.down ? 'Ты лежишь! Зови на помощь' : `Жизней: ${z.life}. Держи «Огонь»`)) },
   lobby: { stable: 1, mount(v) {
     const start = tap('', () => send({ t: 'start' }), 'hot start'), line = h('p', { className: 'dim' });
     const el = scr('mid', hero(mem.pid, 'idle', 210), h('p', { className: 'tag' }, mem.name ?? ''), board(), line, start,
-      h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn line small', onclick: () => { editOnly = true; go('me'); } }, 'Гардероб'), h('button', { type: 'button', className: 'btn line small', onclick: () => go(1) }, 'Ещё шутки')));
+      h('div', { className: 'row' }, h('button', { type: 'button', className: 'btn line small', onclick: () => { editOnly = true; go('me'); } }, 'Имя и наряд'), h('button', { type: 'button', className: 'btn line small', onclick: () => go(1) }, 'Ещё шутки')));
     const update = (x) => {
-      line.textContent = x.n < 3 ? `Ждём ещё ${3 - x.n}` : x.leader ? '' : `Запускает ${nick(x.lead)}`; line.hidden = !line.textContent;
-      start.hidden = !(x.leader && x.n >= 3); start.textContent = x.again ? 'Ещё раз!' : 'Погнали!';
+      line.textContent = x.n < MIN ? `Ждём ещё ${MIN - x.n}` : x.leader ? '' : `Запускает ${nick(x.lead)}`; line.hidden = !line.textContent;
+      start.hidden = !(x.leader && x.n >= MIN); start.textContent = x.again ? 'Ещё раз!' : 'Погнали!';
     };
     update(v); return { el, update };
   } },
-  intro: { mount: (v) => scr('mid', hero(mem.pid, 'party', 230), h('h1', {}, INFO[v.game].name), h('p', { className: 'rule' }, INFO[v.game].rule), board()) },
+  intro: { mount: (v) => scr('mid', hero(mem.pid, 'party', 230), h('h1', {}, INFO[v.game].name), h('p', { className: 'rule' }, INFO[v.game].rule), v.ok ? h('p', { className: 'big' }, 'Ждём остальных…') : tap('Понял!', () => send({ t: 'got' }), 'hot gotit'), board()) },
   wait: { mount: () => scr('mid', hero(mem.pid, 'sad', 260), h('h1', {}, 'Жди следующую'), board()) },
   full: { mount: () => scr('mid', h('h1', {}, 'Мест нет'), h('p', {}, 'Уже шестеро')) },
   pause: { mount: () => scr('mid', hero(mem.pid, 'freeze', 260), h('h1', {}, 'Пауза')) },

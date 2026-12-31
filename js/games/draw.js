@@ -8,7 +8,7 @@ const CHOOSE = 9000, SHOW = 7500, WAIT = 4000, OPTS = 8;
 export function create({ players, rng, cards }) {
   const base = shuffle(players, rng);
   const g = {
-    id: 'draw', players, done: false, events: [], online: {}, turns: players.length === 3 ? [...base, ...base] : base, turn: -1,
+    id: 'draw', players, done: false, events: [], online: {}, turns: players.length <= 3 ? [...base, ...base] : base, turn: -1,
     phase: 'ready', left: 4500, t: 0, strokes: [], live: null, words: [], word: null, opts: [], got: [], cold: {}, sum: {}, gain: {}, miss: null,
   };
   for (const p of players) { g.online[p] = true; g.sum[p] = 0; g.cold[p] = 0; }

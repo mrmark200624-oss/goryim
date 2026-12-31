@@ -12,12 +12,12 @@ const CREDIT = 4000;
 export function create({ players, rng }) {
   const g = {
     id: 'battle', players, done: false, events: [], online: {}, round: 0, rounds: ROUNDS,
-    phase: 'ready', left: 4000, R: 1, t: 0, balls: [], f: {}, sum: {}, lastOut: null,
+    phase: 'ready', left: 7000, R: 1, t: 0, balls: [], f: {}, sum: {}, lastOut: null,
   };
   for (const p of players) { g.online[p] = true; g.sum[p] = 0; }
 
   function spawn() {
-    g.round++; g.phase = 'ready'; g.left = 4000; g.tw = TWISTS[g.round - 1]; g.wind = [0, 0]; g.R = 1; g.t = 0; g.balls = []; g.outs = 0; g.lastOut = null;
+    g.round++; g.phase = 'ready'; g.left = 7000; g.tw = TWISTS[g.round - 1]; g.wind = [0, 0]; g.R = 1; g.t = 0; g.balls = []; g.outs = 0; g.lastOut = null;
     const turn = range(rng, 0, 6.28);
     players.forEach((p, i) => {
       const a = turn + (i / players.length) * Math.PI * 2;
