@@ -1,16 +1,19 @@
 // Звуки и песни лежат файлами в audio/, откуда они — audio/CREDITS.md.
 import { SAY } from './sfx.js';
-const FX = { oof: 1, bruh: 1, airhorn: 0.7, trombone: 0.9, badumtss: 1, scratch: 0.8, wilhelm: 1, goat: 1, fart: 0.9, dundun: 1, violin: 0.7, wow: 1, crickets: 0.8, pipe: 1, laugh: 0.8, yay: 0.8, angel: 0.9, correct: 0.6, wrong: 0.55, explosion: 1.1, punch: 0.9, splash: 0.7, drumroll: 0.7, boom: 1.2, boing: 0.7, snore: 0.6, snow: 0.8, throw: 0.4, doorbell: 0.6, slap: 0.9, levelup: 0.6, coin: 0.35, crunch: 0.6, chicken: 0.8, cat: 0.8, yawn: 0.9, tick: 0.5, goose: 0.9 };
+// Песня играет на −23 дБ, частые звуки тише неё, события чуть громче. Криков и гудков нет нарочно.
+const FX = { pop: 0.3, bubble: 0.2, done: 0.36, swish: 0.22, whoosh: 0.24, xp: 0.34, nope: 0.34, thud: 0.4, impact: 0.42, riser: 0.28, boom: 0.32, explosion: 0.32, splash: 0.26, snow: 0.3, punch: 0.3, slap: 0.26, crunch: 0.24, boing: 0.24, scratch: 0.28, badumtss: 0.34, bruh: 0.38, fart: 0.32, pipe: 0.24, snore: 0.26, yawn: 0.3, cat: 0.18 };
 const PHONK = [{ id: 'aura', bpm: 120, drop: 48 }, { id: 'aura2', bpm: 100, drop: 12.4 }, { id: 'aura3', bpm: 100, drop: 0 }];
+const SONGS = ['lobby', 'run', 'ice', 'horde', 'battle', 'draw', 'score', 'final', ...PHONK.map((p) => p.id)];
 const url = (n) => new URL(`../audio/${n}.mp3`, import.meta.url).href;
 
 let ac = null, out = null, on = true, want = null, cur = null, quiet = false;
 const bufs = new Map(), songs = new Map(), own = [];
 export function unlock() {
   if (!ac) {
-    ac = new AudioContext(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(ac.destination);
+    ac = new AudioContext(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; 
+    const lim = new DynamicsCompressorNode(ac, { threshold: -14, knee: 8, ratio: 8, attack: 0.004, release: 0.18 }); out.connect(lim).connect(ac.destination); // сразу много звуков не орут
     for (const n of Object.keys(FX)) fetch(url(n)).then((r) => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then((b) => ac.decodeAudioData(b)).then((b) => bufs.set(n, b)).catch((e) => console.warn('звук', n, e));
-    (async () => { for (const n of ['lobby', 'battle', 'draw', 'kitchen', 'bomb', 'grandpa', 'score', 'final', ...PHONK.map((p) => p.id)]) await song(n); })();
+    (async () => { for (const n of SONGS) await song(n); })();
     for (const o of own) decode(o);
   }
   if (ac.state === 'suspended' && !quiet) ac.resume();
@@ -85,9 +88,9 @@ const any = (...l) => l[Math.floor(Math.random() * l.length)];
 export const play = {
   // Громкий кусок с дропа под эдит или дуэль, потом музыка снова тише.
   drop: (sec) => { if (!ac || !cur || want?.id !== 'aura') return; cur.el.currentTime = cur === track ? trackDrop : phonk().drop; level(1, 0.03); cur.g.gain.setTargetAtTime(want.vol, ac.currentTime + sec, 0.25); },
-  pose: (c) => fx('coin', { rate: 1 + c * 0.09 }), cringe: () => fx('fart', { vol: 0.6 }), rank: () => fx('levelup'), adam: () => fx('angel'), side: () => fx('boing', { vol: 0.7 }),
-  join: () => fx('doorbell'), start: () => fx('airhorn'), win: () => fx('yay'), intro: () => fx('drumroll', { max: 1.6 }), score: () => fx('badumtss'),
-  tick: () => fx('tick', { max: 0.12 }), go: () => fx('airhorn', { max: 0.5, vol: 0.7 }), throw: () => fx('throw'), hit: () => { fx('snow'); fx(any('slap', 'punch'), { vol: 0.8 }); },
-  splash: () => { fx('splash'); fx(any('oof', 'oof', 'wilhelm', 'goat')); }, boom: () => { fx('explosion'); fx('boom', { at: 0.05 }); }, toss: () => fx('throw', { vol: 1.6 }), ok: () => fx('correct'), bad: () => fx('wrong'),
-  snore: () => fx('snore', { max: 2.2 }), stir: () => fx('yawn'), wake: () => { fx('scratch'); fx('boom', { at: 0.12 }); }, catch: () => fx('crunch'), gold: () => fx('levelup'), pipe: () => fx('pipe'), sock: () => fx('cat'), power: () => fx('boing'), right: () => fx('correct'), wrong: () => fx('wrong'), laugh: () => fx('laugh', { max: 3.5 }), sad: () => fx(any('crickets', 'trombone')), wow: () => fx('wow'),
+  pose: (c) => fx('pop', { rate: 1 + c * 0.09 }), cringe: () => fx('fart'), rank: () => fx('xp'), adam: () => fx('impact'), side: () => fx('whoosh'),
+  join: () => fx('pop'), start: () => fx('impact'), win: () => { fx('xp'); fx('done', { at: 0.12 }); }, intro: () => fx('riser'), score: () => fx('impact'),
+  tick: () => fx('bubble'), go: () => fx('impact', { vol: 0.8 }), throw: () => fx('swish'), hit: () => { fx('snow'); fx('punch', { vol: 0.7 }); },
+  splash: () => { fx('splash'); fx('thud', { vol: 0.7 }); }, fall: () => { fx('thud'); fx('punch'); fx('whoosh', { vol: 0.6, rate: 1.4 }); }, boom: () => { fx('explosion'); fx('boom', { at: 0.05 }); }, toss: () => fx('swish', { vol: 1.3, rate: 0.8 }), ok: () => fx('done'), bad: () => fx('nope'),
+  snore: () => fx('snore', { max: 2.2 }), stir: () => fx('yawn'), wake: () => { fx('scratch'); fx('boom', { at: 0.12 }); }, catch: () => fx('bubble'), gold: () => fx('xp'), pipe: () => fx('pipe'), sock: () => fx('cat'), power: () => fx('pop', { rate: 1.25 }), right: () => fx('done'), wrong: () => fx('nope'), laugh: () => fx('impact', { vol: 0.8 }), sad: () => fx('nope', { rate: 0.8 }), wow: () => fx('whoosh'),
 };

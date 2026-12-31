@@ -1,2 +1,2 @@
 // Мемные звуки: имя файла в audio/ → подпись кнопки на телефоне и пузыря на телевизоре.
-export const SAY = { oof: 'Уф!', bruh: 'Бро…', airhorn: 'Ту-ту-у!', trombone: 'Ва-ва-ва', boom: 'Бумм', goat: 'Бе-е-е!', fart: 'Пфф', wilhelm: 'А-а-а!', laugh: 'Ахаха', dundun: 'Дун-дун!' };
+export const SAY = { bruh: 'Бро…', boom: 'Бумм', fart: 'Пфф', badumtss: 'Ба-дум-тсс', scratch: 'Стоп!', pipe: 'Дзынь', boing: 'Бдыщ', slap: 'Лещ', snore: 'Хр-р-р', yawn: 'Зевок' };

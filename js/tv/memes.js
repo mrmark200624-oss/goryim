@@ -2,7 +2,7 @@
 import { W, H, ease, pop } from './kit.js';
 import { INK } from '../draw.js';
 import { fx, play, beatLen } from '../sound.js';
-const SOUND = { rip: 'bruh', hero: 'airhorn', wow: 'wow', zoom: 'dundun', fiasco: 'trombone', art: 'laugh', gold: 'angel' };
+const SOUND = { rip: 'bruh', hero: 'impact', wow: 'whoosh', zoom: 'boom', fiasco: 'scratch', art: 'badumtss', gold: 'xp' };
 
 const SAY = {
   rip: ['Помянем', 'Минус один', 'Плавает как утюг', 'Ушёл в закат', 'Вода бодрит'],

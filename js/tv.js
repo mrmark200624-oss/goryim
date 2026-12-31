@@ -114,9 +114,9 @@ const on = {
 
 // ---------- Ход партии ----------
 // Своя песня у каждой игры, звучит с заставки.
-const SONG = { run: 'kitchen', ice: 'grandpa', horde: 'bomb' };
-const VOL = { run: 0.34, ice: 0.5, horde: 0.38, lobby: 0.4, draw: 0.3, grandpa: 0.6, aura: 0.45, score: 0.45, final: 0.55 };
-function song(id) { if (id === 'aura') nextSong(); bgm(SONG[id] ?? id, { vol: VOL[id] ?? 0.42, restart: true }); }
+const SONG = { kitchen: 'run', bomb: 'horde', grandpa: 'ice' }; // выключенные игры берут чужую песню
+const VOL = { lobby: 0.36, draw: 0.34, score: 0.34, aura: 0.32 };
+function song(id) { if (id === 'aura') nextSong(); bgm(SONG[id] ?? id, { vol: VOL[id] ?? 0.4, restart: true }); }
 function go(phase, ms) { memes.clear(); if (phase === 'intro') song(app.match.order[app.match.idx]); else if (phase !== 'game') song(phase); app.phase = phase; app.left = ms; app.t0 = k.t; lobbyUi(); push(); }
 function startMatch() {
   if (app.phase !== 'lobby' && app.phase !== 'final') return;

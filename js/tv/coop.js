@@ -97,10 +97,10 @@ function run(k, g, P, s) {
   if (g.phase === 'pick') picking(k, g, P, `${P(g.pick.who).name} мстит за косяки`);
 }
 const onRun = (e, s, P, x) => {
-  if (e.k === 'wrote') play.ok(); if (e.k === 'go') play.go(); if (e.k === 'jump') fx('boing', { vol: 0.28, rate: 1.3 }); if (e.k === 'plate') fx('tick', { vol: 2, max: 0.2 }); if (e.k === 'crack') fx('crunch', { vol: 0.4, rate: 1.4 }); if (e.k === 'shatter') { fx('crunch', { vol: 0.6 }); burst(s, x.t, e.x, e.y, '#CFF1FF', 7, 220); }
-  if (e.k === 'room') s.say = []; if (e.k === 'key') play.gold(); if (e.k === 'door') { play.ok(); fx('yay', { vol: 0.5 }); } if (e.k === 'in') play.join(); if (e.k === 'roles') { play.wow(); for (const p of x.game.players) x.buzz(p, 200); } if (e.k === 'twist') play.laugh();
+  if (e.k === 'wrote') play.ok(); if (e.k === 'go') play.go(); if (e.k === 'jump') fx('bubble', { vol: 0.5 }); if (e.k === 'plate') fx('pop', { rate: 0.8 }); if (e.k === 'crack') fx('crunch', { vol: 0.4, rate: 1.4 }); if (e.k === 'shatter') { fx('crunch', { vol: 0.6 }); burst(s, x.t, e.x, e.y, '#CFF1FF', 7, 220); }
+  if (e.k === 'room') s.say = []; if (e.k === 'key') play.gold(); if (e.k === 'door') play.win(); if (e.k === 'in') play.join(); if (e.k === 'roles') { play.wow(); for (const p of x.game.players) x.buzz(p, 200); } if (e.k === 'twist') play.laugh();
   if (e.k === 'dad') { if (e.st === 'stir') play.stir(); if (e.st === 'awake') play.wake(); }
-  if (e.k === 'die') { s.say = (s.say ?? []).filter((q) => Math.hypot(q.x - e.x, q.y - e.y) > 320).slice(-2); s.say.push({ t: x.t, x: e.x, y: e.y, s: e.text, bg: e.p ? '#fff' : '#FFC83D' }); burst(s, x.t, e.x, Math.min(e.y, 1000), '#fff', 12); play.splash(); if (e.p) { x.buzz(e.p, 300); x.stat(e.p, 'oops'); } }
+  if (e.k === 'die') { s.say = (s.say ?? []).filter((q) => Math.hypot(q.x - e.x, q.y - e.y) > 320).slice(-2); s.say.push({ t: x.t, x: e.x, y: e.y, s: e.text, bg: e.p ? '#fff' : '#FFC83D' }); burst(s, x.t, e.x, Math.min(e.y, 1000), '#fff', 12); play.fall(); if (e.p) { x.buzz(e.p, 300); x.stat(e.p, 'oops'); } }
   if (e.k === 'over') e.ok ? play.win() : play.sad();
 };
 
@@ -122,8 +122,8 @@ function ice(k, g, P, s) {
   if (g.phase === 'pick') picking(k, g, P, `${P(g.pick.who).name} мстит за косяки`);
 }
 const onIce = (e, s, P, x) => {
-  if (e.k === 'wrote') play.ok(); if (e.k === 'go') play.go(); if (e.k === 'eat') { fx('crunch', { vol: 0.7 }); burst(s, x.t, gx(e.x), gy(e.y), '#FFC83D', 5, 180); } if (e.k === 'blow') fx('snow'); if (e.k === 'smash') { fx('punch', { vol: 0.5 }); for (const [a, c] of e.cells) burst(s, x.t, gx(a), gy(c), '#CFF1FF', 4, 200); }
-  if (e.k === 'freeze') { play.splash(); x.buzz(e.p, 400); x.stat(e.p, 'oops'); } if (e.k === 'save') { play.ok(); x.stat(e.p, 'saves'); x.buzz(e.q, 100); } if (e.k === 'serve' && x.game.wave > 1) play.wow(); if (e.k === 'twist') play.laugh(); if (e.k === 'over') e.ok ? play.win() : play.sad();
+  if (e.k === 'wrote') play.ok(); if (e.k === 'go') play.go(); if (e.k === 'eat') { fx('bubble'); burst(s, x.t, gx(e.x), gy(e.y), '#FFC83D', 5, 180); } if (e.k === 'blow') fx('snow'); if (e.k === 'smash') { fx('punch', { vol: 0.5 }); for (const [a, c] of e.cells) burst(s, x.t, gx(a), gy(c), '#CFF1FF', 4, 200); }
+  if (e.k === 'freeze') { play.fall(); fx('crunch'); x.buzz(e.p, 400); x.stat(e.p, 'oops'); } if (e.k === 'save') { play.ok(); x.stat(e.p, 'saves'); x.buzz(e.q, 100); } if (e.k === 'serve' && x.game.wave > 1) play.wow(); if (e.k === 'twist') play.laugh(); if (e.k === 'over') e.ok ? play.win() : play.sad();
 };
 
 // ---------- Оборона ёлки ----------
@@ -144,8 +144,8 @@ function horde(k, g, P, s) {
   if (g.phase === 'over') { if (g.ok) k.confetti(60); k.at(cx, 420, pop((4500 - g.left) / 300), -0.03, () => k.title(g.ok ? (g.round === g.rounds ? 'Ёлка спасена!' : 'Отбились!') : 'Ёлку сожрали', 0, 0, 180, g.ok ? '#3DDC97' : '#FF3B4E')); }
 }
 const onHorde = (e, s, P, x) => {
-  if (e.k === 'wrote') play.ok(); if (e.k === 'go') play.go(); if (e.k === 'throw') fx('throw', { vol: 0.6 }); if (e.k === 'hit') fx('snow', { vol: 0.5 }); if (e.k === 'kill') { burst(s, x.t, e.x, e.y, ['#FFC83D', '#FF9FC4', '#B7A3FF', '#B6F28A'][e.color % 4], e.boss ? 40 : 9, e.boss ? 700 : 300); fx(e.boss ? 'explosion' : 'punch', { vol: 0.7 }); x.stat(e.p, 'mobs'); }
-  if (e.k === 'ouch') { fx('oof'); x.buzz(e.p, 150); } if (e.k === 'down') { fx('wilhelm'); x.buzz(e.p, 500); x.stat(e.p, 'oops'); } if (e.k === 'up') play.ok(); if (e.k === 'tree') { s.shake = x.t; fx('crunch'); } if (e.k === 'wave') play.wow(); if (e.k === 'boss') { fx('dundun'); play.boom(); } if (e.k === 'gifts') play.gold(); if (e.k === 'took') play.power(); if (e.k === 'over') e.ok ? play.win() : play.sad();
+  if (e.k === 'wrote') play.ok(); if (e.k === 'go') play.go(); if (e.k === 'throw') fx('swish', { vol: 0.6 }); if (e.k === 'hit') fx('snow', { vol: 0.5 }); if (e.k === 'kill') { burst(s, x.t, e.x, e.y, ['#FFC83D', '#FF9FC4', '#B7A3FF', '#B6F28A'][e.color % 4], e.boss ? 40 : 9, e.boss ? 700 : 300); fx(e.boss ? 'explosion' : 'punch', { vol: 0.7 }); x.stat(e.p, 'mobs'); }
+  if (e.k === 'ouch') { fx('punch', { vol: 0.7 }); x.buzz(e.p, 150); } if (e.k === 'down') { play.fall(); x.buzz(e.p, 500); x.stat(e.p, 'oops'); } if (e.k === 'up') play.ok(); if (e.k === 'tree') { s.shake = x.t; fx('crunch'); } if (e.k === 'wave') play.wow(); if (e.k === 'boss') { fx('riser'); play.boom(); } if (e.k === 'gifts') play.gold(); if (e.k === 'took') play.power(); if (e.k === 'over') e.ok ? play.win() : play.sad();
 };
 export const COOP_SCENES = { run: [run, onRun], ice: [ice, onIce], horde: [horde, onHorde] };
 

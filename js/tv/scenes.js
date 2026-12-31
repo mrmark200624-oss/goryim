@@ -69,7 +69,7 @@ function battle(k, g, P, s) {
   count(k, g, 660);
 }
 const onBattle = (e, s, P, x) => {
-  if (e.k === 'throw' || e.k === 'push') play.throw(); if (e.k === 'fight') { play.go(); if (x.game.round === 5) bgm('battle', { vol: 0.42, rate: 1.15 }); } if (e.k === 'back') play.toss();
+  if (e.k === 'throw' || e.k === 'push') play.throw(); if (e.k === 'fight') { play.go(); if (x.game.round === 5) bgm('battle', { vol: 0.42, rate: 1.05 }); } if (e.k === 'back') play.toss();
   if (e.k === 'hit') { play.hit(); x.buzz(e.p, 60); }
   if (e.k === 'out') { const f = x.game.f[e.p]; s.splash = { t: x.t, x: bx(f.x * 0.86), y: by(f.y * 0.86) }; play.splash(); x.buzz(e.p, 300); x.stat(e.p, 'falls'); if (e.by) x.stat(e.by, 'kills'); if (e.last) x.meme('rip', e.p, { s: 0.62, y: 800, side: f.x > 0 ? -1 : 1, dur: 2.4 }); }
   if (e.k === 'roundover') play.score();
@@ -172,7 +172,7 @@ function kitchen(k, g, P, s) {
 }
 const onKitchen = (e, s, P, x) => {
   s.fl ??= [];
-  if (e.k === 'play') { play.go(); if (x.game.wave === 4) bgm('kitchen', { vol: 0.42, rate: 1.15 }); }
+  if (e.k === 'play') { play.go(); if (x.game.wave === 4) bgm('run', { vol: 0.42, rate: 1.05 }); }
   if (e.k === 'take') {
     const t = { magnet: 'Магнит!', bowl: 'Тазище!' }[e.it]; s.fl.push({ t: x.t, x: e.x, s: t ?? (e.d > 0 ? `+${e.d}` : e.it === 'pipe' ? 'Дзынь!' : 'Фу!'), c: t ? '#8FFFD0' : e.d > 0 ? '#3DDC97' : '#FF3B4E' });
     if (t) play.power(); else if (e.it === 'pipe') { play.pipe(); s.shake = x.t + 0.35; x.buzz(e.p, 400); x.stat(e.p, 'pipe'); } else if (e.it === 'sock') { play.sock(); x.buzz(e.p, 150); } else if (e.it === 'gold') { play.gold(); x.stat(e.p, 'gold'); if (x.t - (s.w ?? -20) > 14) { s.w = x.t; x.meme('wow', e.p, { y: 330, s: 0.95, dur: 1.9 }); } } else { play.catch(); x.buzz(e.p, 15); }
